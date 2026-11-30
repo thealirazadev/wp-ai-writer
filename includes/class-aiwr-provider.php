@@ -216,12 +216,10 @@ class AIWR_Provider {
 	 * provider's own frames are parsed here and never leak to the browser; the caller emits the
 	 * normalized events. Returns the reported usage on success or a mapped WP_Error on failure.
 	 *
-	 * The delta callback can return false to stop the stream, for example when the editor has gone
-	 * away: the transfer is aborted so the provider stops generating, and the call returns an
-	 * aiwr_stream_cancelled error.
-	 *
 	 * @param array    $payload  Provider payload (model, max_tokens, messages).
-	 * @param callable $on_delta Receives each decoded text fragment as it arrives; returns false to stop.
+	 * @param callable $on_delta Receives each decoded text fragment as it arrives. Returning false
+	 *                           aborts the transfer so the provider stops generating, and the call
+	 *                           returns an aiwr_stream_cancelled error.
 	 * @return array{usage:array}|WP_Error
 	 */
 	public static function stream( array $payload, callable $on_delta ) {
