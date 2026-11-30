@@ -256,7 +256,9 @@ class AIWR_Provider {
 				CURLOPT_WRITEFUNCTION  => $write,
 				CURLOPT_CONNECTTIMEOUT => self::STREAM_CONNECT_TIMEOUT,
 				CURLOPT_TIMEOUT        => self::STREAM_TOTAL_TIMEOUT,
-				CURLOPT_RETURNTRANSFER => false,
+				// No CURLOPT_RETURNTRANSFER here. Setting it to false after the write callback makes
+				// PHP reset the body handler to STDOUT, which skips the parser and echoes the raw
+				// provider stream, unsanitized, straight into the response.
 			)
 		);
 
