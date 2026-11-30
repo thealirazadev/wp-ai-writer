@@ -75,6 +75,7 @@ require_once AIWR_PATH . 'includes/class-aiwr-migrations.php';
 require_once AIWR_PATH . 'includes/class-aiwr-log.php';
 require_once AIWR_PATH . 'includes/class-aiwr-limits.php';
 require_once AIWR_PATH . 'includes/class-aiwr-prompts.php';
+require_once AIWR_PATH . 'includes/class-aiwr-sse-parser.php';
 require_once AIWR_PATH . 'includes/class-aiwr-provider.php';
 require_once AIWR_PATH . 'includes/class-aiwr-rest.php';
 require_once AIWR_PATH . 'includes/class-aiwr-settings.php';
