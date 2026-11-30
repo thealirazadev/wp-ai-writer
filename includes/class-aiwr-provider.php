@@ -216,20 +216,25 @@ class AIWR_Provider {
 	 * provider's own frames are parsed here and never leak to the browser; the caller emits the
 	 * normalized events. Returns the reported usage on success or a mapped WP_Error on failure.
 	 *
+	 * The delta callback can return false to stop the stream, for example when the editor has gone
+	 * away: the transfer is aborted so the provider stops generating, and the call returns an
+	 * aiwr_stream_cancelled error.
+	 *
 	 * @param array    $payload  Provider payload (model, max_tokens, messages).
-	 * @param callable $on_delta Receives each decoded text fragment as it arrives.
+	 * @param callable $on_delta Receives each decoded text fragment as it arrives; returns false to stop.
 	 * @return array{usage:array}|WP_Error
 	 */
 	public static function stream( array $payload, callable $on_delta ) {
 		$settings = aiwr_get_settings();
 		$buffer   = '';
 		$state    = array(
-			'usage' => array(
+			'usage'     => array(
 				'input_tokens'  => 0,
 				'output_tokens' => 0,
 			),
-			'done'  => false,
-			'error' => false,
+			'done'      => false,
+			'error'     => false,
+			'cancelled' => false,
 		);
 
 		$write = static function ( $handle, $chunk ) use ( &$buffer, &$state, $on_delta ) {
@@ -239,6 +244,12 @@ class AIWR_Provider {
 				$frame  = substr( $buffer, 0, $pos );
 				$buffer = substr( $buffer, $pos + 2 );
 				self::handle_stream_frame( $frame, $state, $on_delta );
+
+				if ( $state['cancelled'] ) {
+					// Any value other than the chunk length makes cURL abort the transfer.
+					return 0;
+				}
+
 				$pos = strpos( $buffer, "\n\n" );
 			}
 			return strlen( $chunk );
@@ -265,6 +276,16 @@ class AIWR_Provider {
 		$status = (int) curl_getinfo( $handle, CURLINFO_RESPONSE_CODE );
 		curl_close( $handle );
 		// phpcs:enable WordPress.WP.AlternativeFunctions.curl_curl_init, WordPress.WP.AlternativeFunctions.curl_curl_setopt_array, WordPress.WP.AlternativeFunctions.curl_curl_exec, WordPress.WP.AlternativeFunctions.curl_curl_errno, WordPress.WP.AlternativeFunctions.curl_curl_getinfo, WordPress.WP.AlternativeFunctions.curl_curl_close
+
+		if ( $state['cancelled'] ) {
+			aiwr_log( 'provider_stream_cancelled' );
+
+			return new WP_Error(
+				'aiwr_stream_cancelled',
+				__( 'The generation was stopped.', 'wp-ai-writer' ),
+				array( 'status' => 499 )
+			);
+		}
 
 		if ( '' !== trim( $buffer ) ) {
 			self::handle_stream_frame( $buffer, $state, $on_delta );
@@ -323,7 +344,10 @@ class AIWR_Provider {
 			$type = isset( $data['type'] ) ? $data['type'] : '';
 
 			if ( 'delta' === $type && isset( $data['text'] ) ) {
-				$on_delta( (string) $data['text'] );
+				if ( false === $on_delta( (string) $data['text'] ) ) {
+					$state['cancelled'] = true;
+					return;
+				}
 			} elseif ( 'done' === $type ) {
 				$state['usage'] = self::parse_usage( $data );
 				$state['done']  = true;

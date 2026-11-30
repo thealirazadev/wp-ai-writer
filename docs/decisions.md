@@ -18,7 +18,7 @@ The endpoint, auth header, request body (`model`, `max_tokens`, `messages`, `str
 
 ## 5. An abandoned stream still settles its accounting
 
-The relay calls `ignore_user_abort( true )`. Without it, PHP ended the script at the first flush after the editor closed the tab, which skipped both the activity-log row and the usage update even though the provider had already produced tokens, so repeated cancels could run past the budget. When a stream ends without a `done` event, the row is logged with status `aborted` and an output token estimate of `strlen / 4`.
+The relay calls `ignore_user_abort( true )`. Without it, PHP ended the script at the first flush after the editor closed the tab, which skipped both the activity-log row and the usage update even though the provider had already produced tokens, so repeated cancels could run past the budget. When a stream ends without a `done` event, the row is logged with status `aborted` and an output token estimate of `strlen / 4`. Staying alive does not mean generating for nobody, though: after each relayed delta the relay checks `connection_aborted()`, and once the editor has gone (the sidebar's Stop button, a tab switch that unmounts the panel, a closed window) it aborts the cURL transfer so the provider stops producing tokens, then settles the row as `aborted` in the same way. In the editor, a stopped request is never retried and the text streamed so far stays in the preview.
 
 ## 6. Guardrails run before the provider call, in a fixed order
 
