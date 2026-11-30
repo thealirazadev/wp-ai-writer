@@ -447,7 +447,8 @@ class AIWR_Provider {
 		$saw_delta = false;
 		$relay     = static function ( $text ) use ( &$saw_delta, $on_delta ) {
 			$saw_delta = true;
-			$on_delta( $text );
+
+			return $on_delta( $text );
 		};
 
 		for ( $attempt = 1; ; ++$attempt ) {
