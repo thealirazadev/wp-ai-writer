@@ -36,12 +36,21 @@ function getConfig() {
 /**
  * Split an SSE buffer into complete events plus the incomplete trailing remainder.
  *
+ * Lines may end in CRLF, LF or a lone CR, as the event-stream format allows, so a proxy that
+ * rewrites line endings cannot stall the stream. A CR at the very end of the buffer is kept in
+ * `rest` until the next chunk shows whether an LF follows it.
+ *
  * @param {string} buffer Accumulated stream text.
  * @return {{events: Array<{event: string, data: string}>, rest: string}} Parsed events and remainder.
  */
 export function splitSSE( buffer ) {
-	const chunks = buffer.split( '\n\n' );
-	const rest = chunks.pop();
+	const heldCR = buffer.endsWith( '\r' );
+	const normalized = ( heldCR ? buffer.slice( 0, -1 ) : buffer ).replace(
+		/\r\n?/g,
+		'\n'
+	);
+	const chunks = normalized.split( '\n\n' );
+	const rest = chunks.pop() + ( heldCR ? '\r' : '' );
 	const events = [];
 
 	for ( const raw of chunks ) {
@@ -97,12 +106,13 @@ async function readStream( response, onDelta ) {
 			} );
 		}
 
-		if ( chunk.done ) {
-			break;
-		}
+		const finished = chunk.done;
 
-		buffer += decoder.decode( chunk.value, { stream: true } );
-		const parsed = splitSSE( buffer );
+		buffer += finished
+			? decoder.decode()
+			: decoder.decode( chunk.value, { stream: true } );
+		// At the end of the stream, close a last event that had no blank line after it.
+		const parsed = splitSSE( finished ? buffer + '\n\n' : buffer );
 		buffer = parsed.rest;
 
 		for ( const ev of parsed.events ) {
@@ -127,6 +137,10 @@ async function readStream( response, onDelta ) {
 					sawDelta,
 				} );
 			}
+		}
+
+		if ( finished ) {
+			break;
 		}
 	}
 
