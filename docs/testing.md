@@ -3,7 +3,8 @@
 ## Strategy
 
 The rule for every layer: no real provider calls in any automated test. PHP tests mock HTTP via
-the `pre_http_request` filter; JS tests feed the SSE parser recorded frames. The live provider is
+the `pre_http_request` filter, except the streaming tests, which talk to a mock provider on the
+loopback interface; JS tests feed the SSE parser recorded frames. The live provider is
 touched only in manual QA with the dev key.
 
 ### Unit tests (PHPUnit + WP test suite)
@@ -21,6 +22,11 @@ touched only in manual QA with the dev key.
   rejected.
 - Stream relay: `AIWR_Rest::sanitize_stream_chunk()` keeps tags and entities split across
   provider fragments intact and still strips disallowed markup.
+- `AIWR_Provider::stream()`: runs the real cURL relay against a loopback mock provider
+  (`tests/fixtures/mock-provider.php` under PHP's built-in server, started by the test class on
+  port 8798 or `AIWR_TEST_PROVIDER_PORT`). Deltas reach the callback in order, the terminal usage
+  is returned, and neither provider frames nor an upstream error body are ever written to the
+  response. The tests skip themselves if the server cannot start.
 - Log prune: the scheduled prune never deletes current-month rows the budget is computed from.
 
 ### Integration tests (PHPUnit, REST dispatch)
