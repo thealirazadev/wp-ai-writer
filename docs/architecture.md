@@ -57,7 +57,9 @@ the one deliberate exception to the wp_remote_* rule, isolated inside `AIWR_Prov
   streaming and records the log row after the stream closes, then `exit`s (bypassing normal REST
   serialization, which is why this route self-manages its output).
 - If the stream aborts after partial output, the relay emits `event: error`, logs the row with
-  status `aborted` and estimated output tokens (`strlen/4` heuristic, flagged in the row).
+  status `aborted` and estimated input and output tokens (`strlen/4` heuristic over the prompt
+  messages and the relayed text, flagged in the row), plus a cost estimate when prices are set, so
+  the billed prompt counts against the budget.
 - Client fallback: `src/api/client.js` branches on the response `Content-Type`; on a network or
   parse failure before the first `delta`, it retries once with `stream: false`.
 
