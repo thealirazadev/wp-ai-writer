@@ -15,7 +15,8 @@ import { store as editorStore } from '@wordpress/editor';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { speak } from '@wordpress/a11y';
 
-import { generate } from '../api/client';
+import { generate, isAbortError } from '../api/client';
+import useAbortController from '../utils/use-abort-controller';
 import { htmlToBlocks } from '../utils/blocks';
 import { TONES, siteDefaultTone } from '../tones';
 import ResultPreview from '../components/result-preview';
@@ -29,6 +30,7 @@ export default function DraftPanel() {
 	const [ streaming, setStreaming ] = useState( false );
 	const [ preview, setPreview ] = useState( '' );
 	const [ error, setError ] = useState( null );
+	const { begin, stop } = useAbortController();
 
 	const postId = useSelect(
 		( select ) => select( editorStore ).getCurrentPostId(),
@@ -41,6 +43,7 @@ export default function DraftPanel() {
 	const canGenerate = length > 0 && ! tooLong && ! busy;
 
 	async function onGenerate() {
+		const signal = begin();
 		setBusy( true );
 		setError( null );
 		setPreview( '' );
@@ -50,6 +53,7 @@ export default function DraftPanel() {
 			const out = await generate( {
 				action: 'draft',
 				stream: true,
+				signal,
 				postId,
 				input: { prompt: prompt.trim() },
 				options: { tone },
@@ -62,6 +66,11 @@ export default function DraftPanel() {
 			setPreview( html );
 			speak( __( 'Draft ready.', 'wp-ai-writer' ) );
 		} catch ( err ) {
+			if ( isAbortError( err ) ) {
+				// Keep whatever streamed before Stop so it can still be used or discarded.
+				speak( __( 'Generation stopped.', 'wp-ai-writer' ) );
+				return;
+			}
 			setPreview( '' );
 			setError( {
 				code: err.code,
@@ -136,6 +145,11 @@ export default function DraftPanel() {
 						: __( 'Generate', 'wp-ai-writer' ) }
 				</Button>
 				{ busy && <Spinner /> }
+				{ busy && (
+					<Button variant="secondary" onClick={ stop }>
+						{ __( 'Stop', 'wp-ai-writer' ) }
+					</Button>
+				) }
 			</div>
 
 			{ error && (
