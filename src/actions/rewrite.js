@@ -8,7 +8,8 @@ import { useSelect, useDispatch } from '@wordpress/data';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { speak } from '@wordpress/a11y';
 
-import { generate } from '../api/client';
+import { generate, isAbortError } from '../api/client';
+import useAbortController from '../utils/use-abort-controller';
 import { htmlToBlocks, blockToText, isRewritableBlock } from '../utils/blocks';
 import { TONES, siteDefaultTone } from '../tones';
 import ResultPreview from '../components/result-preview';
@@ -26,6 +27,7 @@ export default function RewritePanel() {
 	const [ streaming, setStreaming ] = useState( false );
 	const [ preview, setPreview ] = useState( '' );
 	const [ error, setError ] = useState( null );
+	const { begin, stop } = useAbortController();
 
 	const selectedBlock = useSelect(
 		( select ) => select( blockEditorStore ).getSelectedBlock(),
@@ -38,6 +40,7 @@ export default function RewritePanel() {
 	const canGenerate = supported && sourceText.trim().length > 0 && ! busy;
 
 	async function onGenerate() {
+		const signal = begin();
 		setBusy( true );
 		setError( null );
 		setPreview( '' );
@@ -47,6 +50,7 @@ export default function RewritePanel() {
 			const out = await generate( {
 				action: 'rewrite',
 				stream: true,
+				signal,
 				input: { text: sourceText },
 				options: { tone, length },
 				onDelta: ( text ) => setPreview( text ),
@@ -58,6 +62,11 @@ export default function RewritePanel() {
 			setPreview( html );
 			speak( __( 'Rewrite ready.', 'wp-ai-writer' ) );
 		} catch ( err ) {
+			if ( isAbortError( err ) ) {
+				// Keep whatever streamed before Stop so it can still be used or discarded.
+				speak( __( 'Generation stopped.', 'wp-ai-writer' ) );
+				return;
+			}
 			setPreview( '' );
 			setError( {
 				code: err.code,
@@ -136,6 +145,11 @@ export default function RewritePanel() {
 						: __( 'Generate', 'wp-ai-writer' ) }
 				</Button>
 				{ busy && <Spinner /> }
+				{ busy && (
+					<Button variant="secondary" onClick={ stop }>
+						{ __( 'Stop', 'wp-ai-writer' ) }
+					</Button>
+				) }
 			</div>
 
 			{ error && (

@@ -8,7 +8,8 @@ import { useSelect, useDispatch } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { speak } from '@wordpress/a11y';
 
-import { generate } from '../api/client';
+import { generate, isAbortError } from '../api/client';
+import useAbortController from '../utils/use-abort-controller';
 import ResultPreview from '../components/result-preview';
 
 function toPlainText( value ) {
@@ -23,6 +24,7 @@ export default function ExcerptPanel() {
 	const [ streaming, setStreaming ] = useState( false );
 	const [ preview, setPreview ] = useState( '' );
 	const [ error, setError ] = useState( null );
+	const { begin, stop } = useAbortController();
 
 	const { content, postId } = useSelect( ( select ) => {
 		const editor = select( editorStore );
@@ -34,6 +36,7 @@ export default function ExcerptPanel() {
 	const { editPost } = useDispatch( editorStore );
 
 	async function onGenerate() {
+		const signal = begin();
 		setBusy( true );
 		setError( null );
 		setPreview( '' );
@@ -43,6 +46,7 @@ export default function ExcerptPanel() {
 			const out = await generate( {
 				action: 'excerpt',
 				stream: true,
+				signal,
 				postId,
 				input: { content },
 				onDelta: ( text ) => setPreview( text ),
@@ -54,6 +58,11 @@ export default function ExcerptPanel() {
 			setPreview( text );
 			speak( __( 'Excerpt ready.', 'wp-ai-writer' ) );
 		} catch ( err ) {
+			if ( isAbortError( err ) ) {
+				// Keep whatever streamed before Stop so it can still be used or discarded.
+				speak( __( 'Generation stopped.', 'wp-ai-writer' ) );
+				return;
+			}
 			setPreview( '' );
 			setError( {
 				code: err.code,
@@ -104,6 +113,11 @@ export default function ExcerptPanel() {
 						: __( 'Generate', 'wp-ai-writer' ) }
 				</Button>
 				{ busy && <Spinner /> }
+				{ busy && (
+					<Button variant="secondary" onClick={ stop }>
+						{ __( 'Stop', 'wp-ai-writer' ) }
+					</Button>
+				) }
 			</div>
 
 			{ error && (

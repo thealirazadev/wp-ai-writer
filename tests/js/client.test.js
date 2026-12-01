@@ -1,7 +1,12 @@
 /**
  * SSE parser, content-type branching, and fallback/retry tests.
  */
-import { splitSSE, generate, AIWRError } from '../../src/api/client';
+import {
+	splitSSE,
+	generate,
+	AIWRError,
+	isAbortError,
+} from '../../src/api/client';
 
 const { TextEncoder, TextDecoder } = require( 'util' );
 
@@ -365,5 +370,176 @@ describe( 'generate', () => {
 		} ).catch( ( e ) => e );
 
 		expect( error ).toBeInstanceOf( AIWRError );
+	} );
+} );
+
+function abortError() {
+	const err = new Error( 'The operation was aborted.' );
+	err.name = 'AbortError';
+	return err;
+}
+
+// A fetch that never settles on its own and rejects like the browser does once its signal aborts.
+function pendingFetch() {
+	return jest.fn(
+		( url, init ) =>
+			new Promise( ( resolve, reject ) => {
+				init.signal.addEventListener( 'abort', () =>
+					reject( abortError() )
+				);
+			} )
+	);
+}
+
+// An SSE response that delivers the given chunks, then stalls until the signal aborts.
+function stallingSseResponse( chunks, signal ) {
+	const encoder = new TextEncoder();
+	let i = 0;
+
+	return {
+		ok: true,
+		status: 200,
+		headers: {
+			get: ( h ) =>
+				'content-type' === h.toLowerCase() ? 'text/event-stream' : null,
+		},
+		body: {
+			getReader: () => ( {
+				read: () => {
+					if ( i < chunks.length ) {
+						return Promise.resolve( {
+							done: false,
+							value: encoder.encode( chunks[ i++ ] ),
+						} );
+					}
+					return new Promise( ( resolve, reject ) => {
+						signal.addEventListener( 'abort', () =>
+							reject( abortError() )
+						);
+					} );
+				},
+				cancel: () => Promise.resolve(),
+			} ),
+		},
+	};
+}
+
+describe( 'cancellation', () => {
+	it( 'rejects with an aborted error and does not retry when stopped before a response', async () => {
+		global.fetch = pendingFetch();
+		const controller = new AbortController();
+
+		const pending = generate( {
+			action: 'draft',
+			stream: true,
+			signal: controller.signal,
+			input: { prompt: 'x' },
+		} ).catch( ( e ) => e );
+
+		controller.abort();
+		const error = await pending;
+
+		expect( error ).toBeInstanceOf( AIWRError );
+		expect( error.code ).toBe( 'aiwr_aborted' );
+		expect( isAbortError( error ) ).toBe( true );
+		expect( error.retriable ).toBe( false );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'passes the signal to fetch', async () => {
+		global.fetch = jest
+			.fn()
+			.mockResolvedValue(
+				jsonResponse( { result: { html: '<p>Hi</p>' } } )
+			);
+		const controller = new AbortController();
+
+		await generate( {
+			action: 'draft',
+			signal: controller.signal,
+			input: { prompt: 'x' },
+		} );
+
+		expect( global.fetch.mock.calls[ 0 ][ 1 ].signal ).toBe(
+			controller.signal
+		);
+	} );
+
+	it( 'keeps the streamed text and does not fall back to JSON when stopped mid-stream', async () => {
+		const controller = new AbortController();
+		global.fetch = jest
+			.fn()
+			.mockResolvedValue(
+				stallingSseResponse(
+					[ 'event: delta\ndata: {"text":"Partial "}\n\n' ],
+					controller.signal
+				)
+			);
+
+		const deltas = [];
+		const pending = generate( {
+			action: 'draft',
+			stream: true,
+			signal: controller.signal,
+			input: { prompt: 'x' },
+			onDelta: ( text ) => {
+				deltas.push( text );
+				controller.abort();
+			},
+		} ).catch( ( e ) => e );
+
+		const error = await pending;
+
+		expect( deltas ).toEqual( [ 'Partial ' ] );
+		expect( isAbortError( error ) ).toBe( true );
+		expect( error.sawDelta ).toBe( true );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'does not retry an early stream failure once the request was stopped', async () => {
+		const controller = new AbortController();
+		global.fetch = jest.fn().mockImplementation( () => {
+			controller.abort();
+			return Promise.resolve( sseThenReadError( [] ) );
+		} );
+
+		const error = await generate( {
+			action: 'draft',
+			stream: true,
+			signal: controller.signal,
+			input: { prompt: 'x' },
+		} ).catch( ( e ) => e );
+
+		expect( isAbortError( error ) ).toBe( true );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'treats a stopped JSON request as aborted rather than an empty result', async () => {
+		const controller = new AbortController();
+		global.fetch = jest.fn().mockImplementation( () => {
+			controller.abort();
+			return Promise.resolve( {
+				ok: true,
+				status: 200,
+				headers: { get: () => 'application/json' },
+				json: () => Promise.reject( abortError() ),
+			} );
+		} );
+
+		const error = await generate( {
+			action: 'seo',
+			signal: controller.signal,
+			input: { content: 'x' },
+		} ).catch( ( e ) => e );
+
+		expect( isAbortError( error ) ).toBe( true );
+	} );
+
+	it( 'recognises only cancellations as abort errors', () => {
+		expect( isAbortError( abortError() ) ).toBe( true );
+		expect( isAbortError( new AIWRError( { code: 'aiwr_error' } ) ) ).toBe(
+			false
+		);
+		expect( isAbortError( null ) ).toBe( false );
 	} );
 } );

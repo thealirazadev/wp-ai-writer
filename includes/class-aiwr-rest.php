@@ -229,8 +229,13 @@ class AIWR_Rest {
 			$this->emit_event( 'delta', array( 'text' => $clean ) );
 		};
 
+		// Once the editor has gone (Stop, tab switch, closed window), stop pulling from the provider so
+		// it stops generating and billing. PHP only notices the disconnect when a write fails, which
+		// the flush after each event provides.
 		$on_delta = function ( $text ) use ( &$pending, $emit_clean ) {
 			$emit_clean( self::sanitize_stream_chunk( $pending, $text ) );
+
+			return ! connection_aborted();
 		};
 
 		$outcome = AIWR_Provider::stream( $payload, $on_delta );
