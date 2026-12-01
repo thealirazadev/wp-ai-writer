@@ -235,6 +235,52 @@ class AIWR_Prompts {
 	}
 
 	/**
+	 * Rough token count for a piece of text: one token per four bytes, rounded up.
+	 *
+	 * Only used when the provider has not reported usage (a stream that ended early), so it errs on
+	 * the side of counting more rather than less against the budget.
+	 *
+	 * @param string $text Text.
+	 * @return int Estimated tokens.
+	 */
+	public static function estimate_tokens( $text ) {
+		return (int) ceil( strlen( (string) $text ) / 4 );
+	}
+
+	/**
+	 * Rough input token count for a messages array, as built by this class.
+	 *
+	 * Counts string content and text content blocks. Image blocks are not counted: their cost
+	 * depends on the provider and the image dimensions, and the only action that sends one
+	 * (alt_text) never streams.
+	 *
+	 * @param array $messages Messages array.
+	 * @return int Estimated tokens.
+	 */
+	public static function estimate_message_tokens( array $messages ) {
+		$text = '';
+
+		foreach ( $messages as $message ) {
+			$content = is_array( $message ) && isset( $message['content'] ) ? $message['content'] : '';
+
+			if ( is_string( $content ) ) {
+				$text .= $content;
+				continue;
+			}
+
+			if ( is_array( $content ) ) {
+				foreach ( $content as $block ) {
+					if ( is_array( $block ) && 'text' === ( $block['type'] ?? '' ) && isset( $block['text'] ) ) {
+						$text .= (string) $block['text'];
+					}
+				}
+			}
+		}
+
+		return self::estimate_tokens( $text );
+	}
+
+	/**
 	 * Assemble a system + user messages array.
 	 *
 	 * @param string $system System framing.
