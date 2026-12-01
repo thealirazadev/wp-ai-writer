@@ -37,6 +37,14 @@ if ( ! file_exists( "{$aiwr_tests_dir}/includes/functions.php" ) ) {
 
 require_once "{$aiwr_tests_dir}/includes/functions.php";
 
+// The streaming tests run the real cURL relay against a loopback mock provider. Every other test
+// intercepts HTTP with pre_http_request, which applies whatever the endpoint is.
+if ( ! defined( 'AIWR_PROVIDER_ENDPOINT' ) ) {
+	$aiwr_mock_port = (int) getenv( 'AIWR_TEST_PROVIDER_PORT' );
+
+	define( 'AIWR_PROVIDER_ENDPOINT', 'http://127.0.0.1:' . ( $aiwr_mock_port > 0 ? $aiwr_mock_port : 8798 ) . '/v1/generate' );
+}
+
 /**
  * Load the plugin into the test environment.
  */
