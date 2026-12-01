@@ -130,6 +130,50 @@ describe( 'splitSSE', () => {
 		const { events } = splitSSE( 'data: line one\ndata: line two\n\n' );
 		expect( events[ 0 ].data ).toBe( 'line one\nline two' );
 	} );
+
+	it( 'accepts CRLF and lone CR line endings', () => {
+		const expected = [
+			{ event: 'delta', data: '{"text":"a"}' },
+			{ event: 'done', data: '{}' },
+		];
+
+		for ( const eol of [ '\r\n', '\r' ] ) {
+			const stream = [
+				'event: delta',
+				'data: {"text":"a"}',
+				'',
+				'event: done',
+				'data: {}',
+				'',
+				'',
+			].join( eol );
+			// A final lone CR is held back until the next byte, so send one as a live stream would.
+			const tail = '\r' === eol ? '\n' : '';
+			const { events, rest } = splitSSE( stream + tail );
+			expect( events ).toEqual( expected );
+			expect( rest ).toBe( '' );
+		}
+	} );
+
+	it( 'holds a trailing CR until it knows whether an LF follows', () => {
+		const first = splitSSE( 'data: a\r\n\r' );
+		expect( first.events ).toEqual( [] );
+
+		const second = splitSSE( first.rest + '\ndata: b\r\n\r\n' );
+		expect( second.events ).toEqual( [
+			{ event: 'message', data: 'a' },
+			{ event: 'message', data: 'b' },
+		] );
+		expect( second.rest ).toBe( '' );
+	} );
+
+	it( 'does not split one event on a CRLF that arrives in two chunks', () => {
+		const first = splitSSE( 'data: a\r' );
+		const second = splitSSE( first.rest + '\ndata: b\r\n\r\n' );
+		expect( [ ...first.events, ...second.events ] ).toEqual( [
+			{ event: 'message', data: 'a\nb' },
+		] );
+	} );
 } );
 
 describe( 'generate', () => {
@@ -217,6 +261,66 @@ describe( 'generate', () => {
 		expect( out.usage.output_tokens ).toBe( 4 );
 		expect( out.costEstimate ).toBe( 0.01 );
 		expect( deltas[ deltas.length - 1 ] ).toBe( 'Compost soil.' );
+	} );
+
+	it( 'reads a CRLF stream split mid-event and mid-line-ending', async () => {
+		global.fetch = jest
+			.fn()
+			.mockResolvedValue(
+				sseResponse( [
+					'event: delta\r\ndata: {"text":"Com',
+					'post "}\r',
+					'\n\r\nevent: delta\r\ndata: {"text":"soil."}\r\n\r\n',
+					'event: done\r\ndata: {"usage":{"input_tokens":8,"output_tokens":4}}',
+				] )
+			);
+
+		const out = await generate( {
+			action: 'draft',
+			stream: true,
+			input: { prompt: 'compost' },
+		} );
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( out.streamed ).toBe( true );
+		expect( out.text ).toBe( 'Compost soil.' );
+		expect( out.usage.output_tokens ).toBe( 4 );
+	} );
+
+	it( 'keeps a multibyte character split across chunks intact', async () => {
+		const bytes = new TextEncoder().encode(
+			'event: delta\ndata: {"text":"café"}\n\nevent: done\ndata: {}\n\n'
+		);
+		const cut = bytes.indexOf( 0xc3 ) + 1; // Between the two bytes of "é".
+		let i = 0;
+		const parts = [ bytes.slice( 0, cut ), bytes.slice( cut ) ];
+
+		global.fetch = jest.fn().mockResolvedValue( {
+			ok: true,
+			status: 200,
+			headers: {
+				get: ( h ) =>
+					'content-type' === h.toLowerCase()
+						? 'text/event-stream'
+						: null,
+			},
+			body: {
+				getReader: () => ( {
+					read: async () =>
+						i < parts.length
+							? { done: false, value: parts[ i++ ] }
+							: { done: true, value: undefined },
+				} ),
+			},
+		} );
+
+		const out = await generate( {
+			action: 'draft',
+			stream: true,
+			input: { prompt: 'x' },
+		} );
+
+		expect( out.text ).toBe( 'café' );
 	} );
 
 	it( 'throws on an SSE error event without retrying', async () => {

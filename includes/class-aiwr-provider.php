@@ -477,7 +477,7 @@ class AIWR_Provider {
 	 */
 	private static function stream_once( array $payload, callable $on_delta, &$retry ) {
 		$settings = aiwr_get_settings();
-		$buffer   = '';
+		$parser   = new AIWR_SSE_Parser();
 		$headers  = array();
 		$state    = array(
 			'usage'     => array(
@@ -489,22 +489,18 @@ class AIWR_Provider {
 			'cancelled' => false,
 		);
 
-		$write = static function ( $handle, $chunk ) use ( &$buffer, &$state, $on_delta ) {
-			$buffer .= $chunk;
-			$pos     = strpos( $buffer, "\n\n" );
-			while ( false !== $pos ) {
-				$frame  = substr( $buffer, 0, $pos );
-				$buffer = substr( $buffer, $pos + 2 );
-				self::handle_stream_frame( $frame, $state, $on_delta );
+		$write = static function ( $handle, $chunk ) use ( $parser, &$state, $on_delta ) {
+			foreach ( $parser->feed( $chunk ) as $event ) {
+				self::handle_stream_event( $event, $state, $on_delta );
 
 				if ( $state['cancelled'] ) {
 					// Any value other than the chunk length makes cURL abort the transfer.
 					return 0;
 				}
-
-				$pos = strpos( $buffer, "\n\n" );
 			}
-			return strlen( $chunk );
+
+			// Any value other than the chunk length makes cURL abort the transfer.
+			return $parser->overflowed() ? 0 : strlen( $chunk );
 		};
 
 		// phpcs:disable WordPress.WP.AlternativeFunctions.curl_curl_init, WordPress.WP.AlternativeFunctions.curl_curl_setopt_array, WordPress.WP.AlternativeFunctions.curl_curl_exec, WordPress.WP.AlternativeFunctions.curl_curl_errno, WordPress.WP.AlternativeFunctions.curl_curl_getinfo, WordPress.WP.AlternativeFunctions.curl_curl_close -- Direct cURL is the sanctioned exception for SSE relay; wp_remote_* buffers whole responses.
@@ -550,8 +546,12 @@ class AIWR_Provider {
 			);
 		}
 
-		if ( '' !== trim( $buffer ) ) {
-			self::handle_stream_frame( $buffer, $state, $on_delta );
+		foreach ( $parser->finish() as $event ) {
+			self::handle_stream_event( $event, $state, $on_delta );
+		}
+
+		if ( $parser->overflowed() ) {
+			aiwr_log( 'provider_stream_oversized_event', array( 'limit' => AIWR_SSE_Parser::MAX_EVENT_BYTES ) );
 		}
 
 		if ( $errno ) {
@@ -603,40 +603,33 @@ class AIWR_Provider {
 	}
 
 	/**
-	 * Parse one provider SSE frame and dispatch its normalized effect.
+	 * Decode one provider SSE event and dispatch its normalized effect.
 	 *
-	 * @param string   $frame    Raw frame text (without the trailing blank line).
-	 * @param array    $state    Accumulating state (usage, done, error) by reference.
-	 * @param callable $on_delta Delta callback.
+	 * The event's JSON `type` decides what it means; the SSE event name is the fallback for
+	 * providers that only name the event in its `event:` line.
+	 *
+	 * @param array{event:string,data:string} $event    Complete event from AIWR_SSE_Parser.
+	 * @param array                           $state    Accumulating state (usage, done, error, cancelled) by reference.
+	 * @param callable                        $on_delta Delta callback.
 	 */
-	private static function handle_stream_frame( $frame, array &$state, callable $on_delta ) {
-		foreach ( explode( "\n", $frame ) as $line ) {
-			$line = trim( $line );
+	private static function handle_stream_event( array $event, array &$state, callable $on_delta ) {
+		$data = json_decode( $event['data'], true );
 
-			if ( '' === $line || ':' === $line[0] || 0 !== strpos( $line, 'data:' ) ) {
-				continue;
+		if ( ! is_array( $data ) ) {
+			return;
+		}
+
+		$type = isset( $data['type'] ) ? $data['type'] : $event['event'];
+
+		if ( 'delta' === $type && isset( $data['text'] ) ) {
+			if ( false === $on_delta( (string) $data['text'] ) ) {
+				$state['cancelled'] = true;
 			}
-
-			$json = trim( substr( $line, 5 ) );
-			$data = json_decode( $json, true );
-
-			if ( ! is_array( $data ) ) {
-				continue;
-			}
-
-			$type = isset( $data['type'] ) ? $data['type'] : '';
-
-			if ( 'delta' === $type && isset( $data['text'] ) ) {
-				if ( false === $on_delta( (string) $data['text'] ) ) {
-					$state['cancelled'] = true;
-					return;
-				}
-			} elseif ( 'done' === $type ) {
-				$state['usage'] = self::parse_usage( $data );
-				$state['done']  = true;
-			} elseif ( 'error' === $type ) {
-				$state['error'] = true;
-			}
+		} elseif ( 'done' === $type ) {
+			$state['usage'] = self::parse_usage( $data );
+			$state['done']  = true;
+		} elseif ( 'error' === $type ) {
+			$state['error'] = true;
 		}
 	}
 
