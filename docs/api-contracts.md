@@ -124,6 +124,7 @@ is the single error format for the whole plugin:
 | `aiwr_rate_limited` | 429 | Per-user per-minute limit hit; `message` says when to retry |
 | `aiwr_budget_exhausted` | 403 | Monthly token budget reached; no provider call was made |
 | `aiwr_image_unreadable` | 422 | `alt_text` attachment missing, unsupported type, or over 5 MB |
+| `aiwr_provider_busy` | 503 | Provider kept throttling (429) or reporting overload (503, 529) after the retries; `data.retry_after` carries its Retry-After hint in seconds when it sent one |
 | `aiwr_provider_error` | 502 | Provider returned an error; detail logged server-side, generic user message |
 | `aiwr_provider_timeout` | 504 | Provider did not respond within the timeout |
 
@@ -137,7 +138,12 @@ Not a public API, documented so the client class has one agreed shape: `AIWR_Pro
 to the configured endpoint (`AIWR_PROVIDER_ENDPOINT`, overridable in `wp-config.php`) with the
 stored key in the provider's documented auth header, a body of
 `{model, max_tokens, messages: [...], stream}`, and - for `alt_text` - a base64 image content
-block in the user message. Timeouts: 60s non-streaming, 15s connect / 120s total streaming. The
+block in the user message. Timeouts: 60s non-streaming, 15s connect / 120s total streaming. Throttling (429), overload
+(503, 529), other transient 5xx and 408 responses, and connection failures are retried up to twice
+(`aiwr_provider_max_retries`) with exponential backoff and jitter starting at 500ms, or after the
+provider's `Retry-After` when that is 8s or less; a longer hint is returned to the editor instead
+of waited out. Timeouts and other 4xx responses are not retried, no attempt starts more than 30s
+after the first, and a stream is only retried while nothing has been relayed to the editor. The
 provider's terminal stream events report token usage, which the relay records. Everything
 provider-specific (paths, header names, event names, payload keys) is confined to
 `class-aiwr-provider.php`.

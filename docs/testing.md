@@ -3,7 +3,8 @@
 ## Strategy
 
 The rule for every layer: no real provider calls in any automated test. PHP tests mock HTTP via
-the `pre_http_request` filter; JS tests feed the SSE parser recorded frames. The live provider is
+the `pre_http_request` filter, except the streaming tests, which talk to a mock provider on the
+loopback interface; JS tests feed the SSE parser recorded frames. The live provider is
 touched only in manual QA with the dev key.
 
 ### Unit tests (PHPUnit + WP test suite)
@@ -13,14 +14,22 @@ touched only in manual QA with the dev key.
 - `AIWR_Limits`: rate-limit window counts, resets after 60s, is per-user; budget check against the
   usage counter; counter update math; month rollover and recompute-from-log path.
 - `AIWR_Provider::request()`: maps timeouts, non-2xx, and malformed JSON to the correct
-  `WP_Error` codes (`aiwr_provider_error`, `aiwr_provider_timeout`); never returns raw provider
-  bodies. `can_stream()` condition branches.
+  `WP_Error` codes (`aiwr_provider_error`, `aiwr_provider_timeout`, `aiwr_provider_busy`); never
+  returns raw provider bodies. Retries 429/5xx and connection failures with growing backoff,
+  honours a short `Retry-After`, passes a long one on, and never retries timeouts or other 4xx
+  (`tests/test-provider-retry.php`, with the delay filtered to zero). `can_stream()` condition
+  branches.
 - `AIWR_Log`: row insert shape, prepared queries, monthly SUM query, migration creates the table
   and sets `aiwr_db_version`.
 - Settings sanitization: masked-key resubmit keeps the key, blank clears it, invalid budget/prices
   rejected.
 - Stream relay: `AIWR_Rest::sanitize_stream_chunk()` keeps tags and entities split across
   provider fragments intact and still strips disallowed markup.
+- `AIWR_Provider::stream()`: runs the real cURL relay against a loopback mock provider
+  (`tests/fixtures/mock-provider.php` under PHP's built-in server, started by the test class on
+  port 8798 or `AIWR_TEST_PROVIDER_PORT`). Deltas reach the callback in order, the terminal usage
+  is returned, and neither provider frames nor an upstream error body are ever written to the
+  response. The tests skip themselves if the server cannot start.
 - Log prune: the scheduled prune never deletes current-month rows the budget is computed from.
 
 ### Integration tests (PHPUnit, REST dispatch)

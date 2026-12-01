@@ -4,13 +4,17 @@
  * Handles both response shapes: an SSE stream (text/event-stream) and a plain JSON body. When a
  * streamed request fails at the network or parse level before the first delta, it retries exactly
  * once without streaming. The provider key never reaches this layer; only the proxy URL and nonce.
+ *
+ * A request can be cancelled with an AbortSignal. Cancelling is never retried: it rejects with an
+ * AIWRError whose `aborted` flag is set, so callers can tell "the editor pressed Stop" apart from a
+ * failure.
  */
 
 /**
  * Error carrying the plugin's standard { code, message } envelope.
  *
  * `retriable` marks a streaming transport/parse failure that occurred before any content arrived,
- * which the caller may retry without streaming.
+ * which the caller may retry without streaming. `aborted` marks a request cancelled by its signal.
  */
 export class AIWRError extends Error {
 	constructor( {
@@ -19,6 +23,7 @@ export class AIWRError extends Error {
 		status,
 		retriable = false,
 		sawDelta = false,
+		aborted = false,
 	} ) {
 		super( message || '' );
 		this.name = 'AIWRError';
@@ -26,7 +31,27 @@ export class AIWRError extends Error {
 		this.status = status || 0;
 		this.retriable = retriable;
 		this.sawDelta = sawDelta;
+		this.aborted = aborted;
 	}
+}
+
+/**
+ * Whether an error is the result of cancelling the request rather than a failure.
+ *
+ * @param {*} err Caught error.
+ * @return {boolean} True for a cancelled request.
+ */
+export function isAbortError( err ) {
+	return !! err && ( true === err.aborted || 'AbortError' === err.name );
+}
+
+function abortedError( sawDelta = false ) {
+	return new AIWRError( {
+		code: 'aiwr_aborted',
+		retriable: false,
+		sawDelta,
+		aborted: true,
+	} );
 }
 
 function getConfig() {
@@ -86,7 +111,7 @@ function parseJSON( text ) {
 	}
 }
 
-async function readStream( response, onDelta ) {
+async function readStream( response, onDelta, signal ) {
 	const reader = response.body.getReader();
 	const decoder = new TextDecoder();
 	let buffer = '';
@@ -95,10 +120,18 @@ async function readStream( response, onDelta ) {
 	let done = null;
 
 	for (;;) {
+		if ( signal && signal.aborted ) {
+			reader.cancel().catch( () => {} );
+			throw abortedError( sawDelta );
+		}
+
 		let chunk;
 		try {
 			chunk = await reader.read();
 		} catch {
+			if ( signal && signal.aborted ) {
+				throw abortedError( sawDelta );
+			}
 			throw new AIWRError( {
 				code: 'aiwr_stream_interrupted',
 				retriable: ! sawDelta,
@@ -171,6 +204,7 @@ async function doRequest( params ) {
 		postId = 0,
 		stream = false,
 		onDelta,
+		signal,
 	} = params;
 	const config = getConfig();
 
@@ -192,18 +226,26 @@ async function doRequest( params ) {
 				'X-WP-Nonce': config.nonce,
 			},
 			body,
+			signal,
 		} );
 	} catch {
+		if ( signal && signal.aborted ) {
+			throw abortedError();
+		}
 		throw new AIWRError( { code: 'aiwr_network_error', retriable: true } );
 	}
 
 	const contentType = response.headers.get( 'Content-Type' ) || '';
 
 	if ( contentType.includes( 'text/event-stream' ) && response.body ) {
-		return readStream( response, onDelta );
+		return readStream( response, onDelta, signal );
 	}
 
 	const data = await response.json().catch( () => null );
+
+	if ( signal && signal.aborted ) {
+		throw abortedError();
+	}
 
 	if ( ! response.ok ) {
 		const envelope = data && data.code ? data : {};
@@ -227,13 +269,22 @@ async function doRequest( params ) {
 /**
  * Run a generate request, retrying once without streaming on an early stream failure.
  *
- * @param {Object} params Request parameters (action, input, options, postId, stream, onDelta).
+ * @param {Object} params Request parameters (action, input, options, postId, stream, onDelta,
+ *                        signal).
  * @return {Promise<Object>} Normalized result.
  */
 export async function generate( params ) {
 	try {
 		return await doRequest( params );
 	} catch ( err ) {
+		if (
+			isAbortError( err ) ||
+			( params.signal && params.signal.aborted )
+		) {
+			throw err instanceof AIWRError && err.aborted
+				? err
+				: abortedError( !! err.sawDelta );
+		}
 		if ( params.stream && err instanceof AIWRError && err.retriable ) {
 			return doRequest( { ...params, stream: false } );
 		}

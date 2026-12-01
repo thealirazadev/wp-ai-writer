@@ -48,17 +48,105 @@ class AIWR_Test_Limits extends WP_UnitTestCase {
 
 	public function test_rate_limit_resets_after_the_window() {
 		$user_id = 7;
+		$now     = 1700000080; // 40s into a window.
 
-		set_transient(
-			AIWR_Limits::RATE_PREFIX . $user_id,
-			array(
-				'count'        => 10,
-				'window_start' => time() - ( AIWR_Limits::RATE_WINDOW_SECONDS + 1 ),
-			),
-			AIWR_Limits::RATE_WINDOW_SECONDS
+		for ( $i = 0; $i < 10; $i++ ) {
+			AIWR_Limits::check_rate_limit( $user_id, $now );
+		}
+
+		$this->assertWPError( AIWR_Limits::check_rate_limit( $user_id, $now + 19 ) );
+		$this->assertTrue( AIWR_Limits::check_rate_limit( $user_id, $now + 20 ) );
+	}
+
+	public function test_rate_limit_reports_the_seconds_left_in_the_window() {
+		$user_id = 8;
+		$now     = 1700000085; // 45s into a window.
+
+		for ( $i = 0; $i < 10; $i++ ) {
+			AIWR_Limits::check_rate_limit( $user_id, $now );
+		}
+
+		$blocked = AIWR_Limits::check_rate_limit( $user_id, $now );
+
+		$this->assertWPError( $blocked );
+		$this->assertStringContainsString( '15 seconds', $blocked->get_error_message() );
+	}
+
+	public function test_a_request_landing_mid_check_cannot_take_the_last_slot_twice() {
+		$user_id = 21;
+		$name    = AIWR_Limits::rate_counter_name( $user_id, intdiv( time(), AIWR_Limits::RATE_WINDOW_SECONDS ) );
+		$limit   = static function () {
+			return 1;
+		};
+		$nested  = null;
+
+		add_filter( 'aiwr_requests_per_minute', $limit );
+
+		// Run a second request for the same user right before the first one's slot claim reaches the
+		// database: the interleaving two simultaneous requests produce. Only one of them may pass.
+		$interleave = function ( $query ) use ( &$interleave, &$nested, $user_id, $name ) {
+			if ( 0 === strpos( ltrim( $query ), 'UPDATE' ) && false !== strpos( $query, $name ) ) {
+				remove_filter( 'query', $interleave );
+				$nested = AIWR_Limits::check_rate_limit( $user_id );
+			}
+
+			return $query;
+		};
+		add_filter( 'query', $interleave );
+
+		$outer = AIWR_Limits::check_rate_limit( $user_id );
+
+		remove_filter( 'query', $interleave );
+		remove_filter( 'aiwr_requests_per_minute', $limit );
+
+		$this->assertTrue( $nested, 'The request that reached the database first takes the slot.' );
+		$this->assertWPError( $outer, 'The request that read the count before it changed must still be refused.' );
+		$this->assertSame( 'aiwr_rate_limited', $outer->get_error_code() );
+	}
+
+	public function test_starting_a_new_window_removes_the_users_old_counters() {
+		global $wpdb;
+
+		$user_id = 31;
+		$other   = 310;
+		$now     = 1700000000;
+
+		AIWR_Limits::check_rate_limit( $user_id, $now );
+		AIWR_Limits::check_rate_limit( $other, $now );
+		AIWR_Limits::check_rate_limit( $user_id, $now + AIWR_Limits::RATE_WINDOW_SECONDS );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$names = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name",
+				$wpdb->esc_like( AIWR_Limits::RATE_PREFIX ) . '%'
+			)
 		);
 
-		$this->assertTrue( AIWR_Limits::check_rate_limit( $user_id ) );
+		$this->assertSame(
+			array(
+				AIWR_Limits::rate_counter_name( $user_id, intdiv( $now, AIWR_Limits::RATE_WINDOW_SECONDS ) + 1 ),
+				AIWR_Limits::rate_counter_name( $other, intdiv( $now, AIWR_Limits::RATE_WINDOW_SECONDS ) ),
+			),
+			$names,
+			'Only the current window survives for the user, and another user whose ID shares the prefix is untouched.'
+		);
+	}
+
+	public function test_rate_counters_are_not_autoloaded() {
+		global $wpdb;
+
+		AIWR_Limits::check_rate_limit( 32 );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$autoload = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT autoload FROM {$wpdb->options} WHERE option_name = %s",
+				AIWR_Limits::rate_counter_name( 32, intdiv( time(), AIWR_Limits::RATE_WINDOW_SECONDS ) )
+			)
+		);
+
+		$this->assertSame( 'off', $autoload );
 	}
 
 	public function test_rate_limit_can_be_disabled_by_filter() {
@@ -82,15 +170,6 @@ class AIWR_Test_Limits extends WP_UnitTestCase {
 		$this->assertWPError( AIWR_Limits::check_rate_limit( 11 ) );
 
 		remove_filter( 'aiwr_requests_per_minute', $limit );
-	}
-
-	public function test_rate_limit_resets_a_malformed_window() {
-		$user_id = 12;
-
-		set_transient( AIWR_Limits::RATE_PREFIX . $user_id, 'not-an-array', AIWR_Limits::RATE_WINDOW_SECONDS );
-
-		$this->assertTrue( AIWR_Limits::check_rate_limit( $user_id ) );
-		$this->assertSame( 1, get_transient( AIWR_Limits::RATE_PREFIX . $user_id )['count'] );
 	}
 
 	public function test_budget_is_uncapped_when_zero() {

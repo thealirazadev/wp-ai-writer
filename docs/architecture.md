@@ -57,7 +57,9 @@ the one deliberate exception to the wp_remote_* rule, isolated inside `AIWR_Prov
   streaming and records the log row after the stream closes, then `exit`s (bypassing normal REST
   serialization, which is why this route self-manages its output).
 - If the stream aborts after partial output, the relay emits `event: error`, logs the row with
-  status `aborted` and estimated output tokens (`strlen/4` heuristic, flagged in the row).
+  status `aborted` and estimated input and output tokens (`strlen/4` heuristic over the prompt
+  messages and the relayed text, flagged in the row), plus a cost estimate when prices are set, so
+  the billed prompt counts against the budget.
 - Client fallback: `src/api/client.js` branches on the response `Content-Type`; on a network or
   parse failure before the first `delta`, it retries once with `stream: false`.
 
@@ -98,7 +100,7 @@ wp-ai-writer/
     class-aiwr-rest.php            Route registration, permission callbacks, validation, generate()
     class-aiwr-provider.php        Provider HTTP client: request(), stream(), can_stream()
     class-aiwr-prompts.php         Per-action prompt builders (draft, rewrite, seo, excerpt, alt_text)
-    class-aiwr-limits.php          Rate limiter (transient window) + budget check + usage counter
+    class-aiwr-limits.php          Rate limiter (atomic window counter) + budget check + usage counter
     class-aiwr-log.php             Log table writes and queries ($wpdb->insert / prepare)
     class-aiwr-log-screen.php      WP_List_Table admin screen for the log
     class-aiwr-migrations.php      dbDelta schema, versioned via aiwr_db_version option
@@ -162,8 +164,9 @@ wp-ai-writer/
   pagination by date/user. Post meta and CPTs are the wrong shape for SUM/COUNT over ranges and
   would bloat `wp_posts`. The table ships via `dbDelta` with a versioned schema
   (`aiwr_db_version` option) and an upgrade routine; applied migrations are never edited.
-- Transients for the rate limiter: per-user fixed-window counters are ephemeral by nature and
-  transients ride the object cache when one exists.
+- An atomic SQL counter for the rate limiter, not a transient: a transient is read, compared and
+  written in separate steps, so simultaneous requests could all read the same count and pass. The
+  counter is one options row per user per window, claimed with a single conditional `UPDATE`.
 - Composer + PHPCS/WPCS + PHPUnit, ESLint + Jest via wp-scripts, `@wordpress/env`: the standard
   quality gates for a distributable plugin.
 
@@ -201,9 +204,10 @@ is recomputed from the log table (the log is the source of truth; the option is 
 | `duration_ms` | INT UNSIGNED | |
 | `created_at` | DATETIME, KEY | UTC |
 
-No prompt or response content is stored - metadata only. Rate-limit state lives in transient
-`aiwr_rl_{user_id}` (`{count, window_start}`, 60s fixed window, default 10 requests, filterable
-via `aiwr_requests_per_minute`).
+No prompt or response content is stored - metadata only. Rate-limit state lives in non-autoloaded
+option rows `aiwr_rl_{user_id}_{window}` (a request count; `window` is Unix time divided by 60, so
+windows are clock-aligned; default 10 requests, filterable via `aiwr_requests_per_minute`). The
+first request of a new window deletes that user's older rows.
 
 Relationships: one user has many log rows; one site has one settings option and one usage counter.
 Nothing references posts persistently - generated content becomes ordinary block/post data owned by
@@ -213,7 +217,7 @@ WordPress once applied.
 
 - Server, options table: settings and the monthly usage counter.
 - Server, custom table: the activity log (source of truth for usage).
-- Server, transients: per-user rate-limit windows (ephemeral, cache-backed).
+- Server, options table: per-user rate-limit window counters (one short-lived row per user).
 - Client, editor data stores: post content, selection, title, excerpt - all owned by
   `core/block-editor` / `core/editor`; the sidebar writes via their dispatch actions only.
 - Client, React component state: in-flight request status, streaming preview text, unconfirmed

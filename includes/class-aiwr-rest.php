@@ -229,8 +229,13 @@ class AIWR_Rest {
 			$this->emit_event( 'delta', array( 'text' => $clean ) );
 		};
 
+		// Once the editor has gone (Stop, tab switch, closed window), stop pulling from the provider so
+		// it stops generating and billing. PHP only notices the disconnect when a write fails, which
+		// the flush after each event provides.
 		$on_delta = function ( $text ) use ( &$pending, $emit_clean ) {
 			$emit_clean( self::sanitize_stream_chunk( $pending, $text ) );
+
+			return ! connection_aborted();
 		};
 
 		$outcome = AIWR_Provider::stream( $payload, $on_delta );
@@ -254,14 +259,27 @@ class AIWR_Rest {
 				)
 			);
 
-			$estimated_output = $saw_delta ? (int) round( strlen( $assembled ) / 4 ) : 0;
+			// A stream that produced text was billed for the whole prompt plus the text so far, but the
+			// provider only reports usage in its terminal event. Estimate both sides so the row, the
+			// budget and the cost reflect it; a failure before any text is assumed unbilled.
+			$estimated = $saw_delta
+				? array(
+					'input_tokens'  => AIWR_Prompts::estimate_message_tokens( $payload['messages'] ),
+					'output_tokens' => AIWR_Prompts::estimate_tokens( $assembled ),
+				)
+				: array(
+					'input_tokens'  => 0,
+					'output_tokens' => 0,
+				);
 
 			AIWR_Log::record(
 				array(
 					'user_id'          => $user_id,
 					'action'           => $action,
 					'model'            => $settings['model'],
-					'output_tokens'    => $estimated_output,
+					'input_tokens'     => $estimated['input_tokens'],
+					'output_tokens'    => $estimated['output_tokens'],
+					'cost_estimate'    => $saw_delta ? $this->cost_estimate( $estimated, $settings ) : null,
 					'tokens_estimated' => $saw_delta,
 					'status'           => $saw_delta ? 'aborted' : 'provider_error',
 					'duration_ms'      => $duration,

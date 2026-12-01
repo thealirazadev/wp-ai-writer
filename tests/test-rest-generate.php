@@ -49,10 +49,14 @@ class AIWR_Test_Rest_Generate extends WP_UnitTestCase {
 		delete_option( AIWR_Limits::USAGE_OPTION );
 		$this->provider_called = false;
 		$this->captured_body   = '';
+
+		// Provider retries back off with real sleeps; the tests only care how often they happen.
+		add_filter( 'aiwr_provider_retry_delay_ms', '__return_zero' );
 	}
 
 	public function tear_down() {
 		remove_all_filters( 'pre_http_request' );
+		remove_all_filters( 'aiwr_provider_retry_delay_ms' );
 		parent::tear_down();
 	}
 
@@ -356,6 +360,31 @@ class AIWR_Test_Rest_Generate extends WP_UnitTestCase {
 		$response = $this->dispatch_draft( $this->editor_id() );
 		$this->assertSame( 502, $response->get_status() );
 		$this->assertSame( 'aiwr_provider_error', $response->get_data()['code'] );
+		$this->assertSame( 1, $this->log_row_count( 'provider_error' ) );
+	}
+
+	public function test_provider_throttling_maps_to_503_busy_with_one_log_row() {
+		$calls = 0;
+
+		add_filter(
+			'pre_http_request',
+			function () use ( &$calls ) {
+				++$calls;
+
+				return array(
+					'response' => array( 'code' => 429 ),
+					'headers'  => array(),
+					'body'     => 'slow down',
+				);
+			}
+		);
+
+		$response = $this->dispatch_draft( $this->editor_id() );
+
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertSame( 'aiwr_provider_busy', $response->get_data()['code'] );
+		$this->assertSame( 1 + AIWR_Provider::DEFAULT_MAX_RETRIES, $calls );
+		// Retries are internal to one editor request, so they share one activity-log row.
 		$this->assertSame( 1, $this->log_row_count( 'provider_error' ) );
 	}
 
