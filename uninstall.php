@@ -1,6 +1,6 @@
 <?php
 /**
- * Uninstall routine: drop the log table and delete options and transients.
+ * Uninstall routine: drop the log table and delete options, rate-limit counters and transients.
  *
  * @package WP_AI_Writer
  */
@@ -23,7 +23,8 @@ wp_clear_scheduled_hook( 'aiwr_prune_log' );
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 $wpdb->query(
 	$wpdb->prepare(
-		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+		$wpdb->esc_like( 'aiwr_rl_' ) . '%',
 		$wpdb->esc_like( '_transient_aiwr_rl_' ) . '%',
 		$wpdb->esc_like( '_transient_timeout_aiwr_rl_' ) . '%'
 	)

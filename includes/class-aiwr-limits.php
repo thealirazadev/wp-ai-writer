@@ -20,46 +20,116 @@ class AIWR_Limits {
 	/**
 	 * Enforce the per-user requests-per-minute limit with a fixed 60s window.
 	 *
-	 * @param int $user_id Current user ID.
+	 * Windows are aligned to the clock (12:00:00-12:00:59, 12:01:00-12:01:59, ...). Each user's
+	 * window is one counter row in the options table, and a request takes a slot with a single
+	 * conditional UPDATE, so the "is there room?" check and the increment happen in one statement
+	 * under the row lock. Concurrent requests cannot both read the same count and slip past the
+	 * limit, which a read-then-write on a transient allowed.
+	 *
+	 * @param int      $user_id Current user ID.
+	 * @param int|null $now     Current Unix time, for tests. Defaults to time().
 	 * @return true|WP_Error WP_Error aiwr_rate_limited (429) when the limit is hit.
 	 */
-	public static function check_rate_limit( $user_id ) {
+	public static function check_rate_limit( $user_id, $now = null ) {
 		$limit = (int) apply_filters( 'aiwr_requests_per_minute', self::RATE_DEFAULT_LIMIT );
 
 		if ( $limit <= 0 ) {
 			return true;
 		}
 
-		$key   = self::RATE_PREFIX . (int) $user_id;
-		$now   = time();
-		$state = get_transient( $key );
+		$now    = null === $now ? time() : (int) $now;
+		$window = intdiv( $now, self::RATE_WINDOW_SECONDS );
 
-		if ( ! is_array( $state ) || ! isset( $state['window_start'], $state['count'] )
-			|| ( $now - (int) $state['window_start'] ) >= self::RATE_WINDOW_SECONDS ) {
-			$state = array(
-				'count'        => 0,
-				'window_start' => $now,
+		if ( self::claim_rate_slot( (int) $user_id, $window, $limit ) ) {
+			return true;
+		}
+
+		$retry_after = self::RATE_WINDOW_SECONDS - ( $now % self::RATE_WINDOW_SECONDS );
+
+		return new WP_Error(
+			'aiwr_rate_limited',
+			sprintf(
+				/* translators: %d: number of seconds to wait before retrying. */
+				__( 'Too many requests. Please wait %d seconds and try again.', 'wp-ai-writer' ),
+				max( 1, $retry_after )
+			),
+			array( 'status' => 429 )
+		);
+	}
+
+	/**
+	 * Name of the counter row for one user's window.
+	 *
+	 * @param int $user_id User ID.
+	 * @param int $window  Window number (Unix time divided by the window length).
+	 * @return string Option name.
+	 */
+	public static function rate_counter_name( $user_id, $window ) {
+		return self::RATE_PREFIX . (int) $user_id . '_' . (int) $window;
+	}
+
+	/**
+	 * Atomically take one request slot in a user's current window.
+	 *
+	 * The counter rows are written with direct queries rather than the options API on purpose: the
+	 * API reads, compares and writes in separate steps, which is the race this replaces. The rows are
+	 * never autoloaded and never read through get_option(), so no option cache can hold a stale copy.
+	 *
+	 * @param int $user_id User ID.
+	 * @param int $window  Window number.
+	 * @param int $limit   Requests allowed per window.
+	 * @return bool True when a slot was taken, false when the window is full.
+	 */
+	private static function claim_rate_slot( $user_id, $window, $limit ) {
+		global $wpdb;
+
+		$name = self::rate_counter_name( $user_id, $window );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic counter; caching would reintroduce the race.
+
+		// Create this window's counter at zero. When a concurrent request already created it the
+		// duplicate key turns this into a no-op that reports 0 affected rows.
+		$created = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'off')
+				ON DUPLICATE KEY UPDATE option_name = option_name",
+				$name
+			)
+		);
+
+		if ( 1 === $created ) {
+			// First request of a new window: drop this user's earlier windows so rows do not pile up.
+			$wpdb->query(
+				$wpdb->prepare(
+					"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name <> %s",
+					$wpdb->esc_like( self::RATE_PREFIX . $user_id . '_' ) . '%',
+					$name
+				)
 			);
 		}
 
-		if ( (int) $state['count'] >= $limit ) {
-			$retry_after = self::RATE_WINDOW_SECONDS - ( $now - (int) $state['window_start'] );
+		// Take a slot only while the window has room. The check and the increment are one statement,
+		// so two requests can never both see the last free slot.
+		$claimed = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$wpdb->options}
+				SET option_value = CAST(option_value AS UNSIGNED) + 1
+				WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d",
+				$name,
+				$limit
+			)
+		);
 
-			return new WP_Error(
-				'aiwr_rate_limited',
-				sprintf(
-					/* translators: %d: number of seconds to wait before retrying. */
-					__( 'Too many requests. Please wait %d seconds and try again.', 'wp-ai-writer' ),
-					max( 1, $retry_after )
-				),
-				array( 'status' => 429 )
-			);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		if ( false === $created || false === $claimed ) {
+			// A broken counter must not lock every editor out; the monthly budget still applies.
+			aiwr_log( 'rate_limit_store_error', array( 'error' => $wpdb->last_error ) );
+
+			return true;
 		}
 
-		++$state['count'];
-		set_transient( $key, $state, self::RATE_WINDOW_SECONDS );
-
-		return true;
+		return 1 === $claimed;
 	}
 
 	/**

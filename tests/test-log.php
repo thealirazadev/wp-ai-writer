@@ -298,6 +298,8 @@ class AIWR_Test_Log extends WP_UnitTestCase {
 
 		update_option( 'aiwr_settings', array( 'api_key' => 'secret' ) );
 		update_option( 'aiwr_usage', array( 'month' => gmdate( 'Y-m' ) ) );
+		AIWR_Limits::check_rate_limit( 9 );
+		// A counter left behind by the transient-based limiter of earlier versions.
 		set_transient(
 			'aiwr_rl_9',
 			array(
@@ -329,6 +331,10 @@ class AIWR_Test_Log extends WP_UnitTestCase {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$transients = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( '_transient_aiwr_rl_' ) . '%' ) );
 		$this->assertSame( 0, $transients );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$counters = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'aiwr_rl_' ) . '%' ) );
+		$this->assertSame( 0, $counters );
 
 		// Recreate the table so later tests keep a clean schema.
 		AIWR_Migrations::maybe_upgrade();

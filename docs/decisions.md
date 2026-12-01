@@ -22,7 +22,7 @@ The relay calls `ignore_user_abort( true )`. Without it, PHP ended the script at
 
 ## 6. Guardrails run before the provider call, in a fixed order
 
-The route checks capability and nonce (`edit_posts`, plus `edit_post` on the supplied `post_id`), then configuration (key and model present, otherwise `aiwr_not_configured` with 409), then input validation (400), then the per-user rate limit (429), then the monthly budget (403). The rate limit is a fixed 60-second window per user stored in an `aiwr_rl_<user_id>` transient, 10 requests by default and filterable through `aiwr_requests_per_minute`. A rejected request never reaches the provider and never consumes budget.
+The route checks capability and nonce (`edit_posts`, plus `edit_post` on the supplied `post_id`), then configuration (key and model present, otherwise `aiwr_not_configured` with 409), then input validation (400), then the per-user rate limit (429), then the monthly budget (403). The rate limit is a clock-aligned 60-second window per user, 10 requests by default and filterable through `aiwr_requests_per_minute`. Each window is a counter row `aiwr_rl_<user_id>_<window>` in the options table, and a request takes a slot with one conditional `UPDATE ... WHERE value < limit`, so the check and the increment are atomic: an earlier transient read-then-write let simultaneous requests share one count and exceed the limit. A rejected request never reaches the provider and never consumes budget.
 
 ## 7. The usage counter is recomputed from the log
 
