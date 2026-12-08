@@ -83,7 +83,8 @@ data: {"usage": {"input_tokens": 812, "output_tokens": 431}, "cost_estimate": 0.
 - `done` is the terminal success event; the assembled text is authoritative only after `done`
   (the server applies `wp_kses_post` to the deltas it relays, holding back a tag or character
   reference that is split across provider fragments until it is complete, so a delta boundary
-  never falls inside one).
+  never falls inside one). `excerpt` deltas are plain text instead: tags are stripped and nothing
+  is entity-encoded, matching the JSON `excerpt` result.
 - On failure after headers are sent, the terminal event is `error`; its `data` is the standard
   error object (below), and the stream closes:
 

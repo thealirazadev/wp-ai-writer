@@ -202,6 +202,20 @@ class AIWR_Rest {
 	}
 
 	/**
+	 * Whether an action's result is plain text rather than HTML.
+	 *
+	 * The excerpt is applied as plain text, so its stream is stripped of tags instead of run through
+	 * wp_kses_post(), which would encode a bare "&" as "&amp;" and drop text such as "< 10" as an
+	 * unknown tag. That keeps the streamed excerpt identical to the JSON one.
+	 *
+	 * @param string $action Action name.
+	 * @return bool
+	 */
+	private function action_is_plain_text( $action ) {
+		return 'excerpt' === $action;
+	}
+
+	/**
 	 * Relay a streamed generation as normalized SSE events, then log and exit.
 	 *
 	 * This route self-manages its output: it sends event-stream headers, relays provider deltas, and
@@ -218,6 +232,7 @@ class AIWR_Rest {
 		$assembled = '';
 		$saw_delta = false;
 		$pending   = '';
+		$plain     = $this->action_is_plain_text( $action );
 
 		$emit_clean = function ( $clean ) use ( &$assembled, &$saw_delta ) {
 			if ( '' === $clean ) {
@@ -232,8 +247,8 @@ class AIWR_Rest {
 		// Once the editor has gone (Stop, tab switch, closed window), stop pulling from the provider so
 		// it stops generating and billing. PHP only notices the disconnect when a write fails, which
 		// the flush after each event provides.
-		$on_delta = function ( $text ) use ( &$pending, $emit_clean ) {
-			$emit_clean( self::sanitize_stream_chunk( $pending, $text ) );
+		$on_delta = function ( $text ) use ( &$pending, $emit_clean, $plain ) {
+			$emit_clean( self::sanitize_stream_chunk( $pending, $text, false, $plain ) );
 
 			return ! connection_aborted();
 		};
@@ -241,7 +256,7 @@ class AIWR_Rest {
 		$outcome = AIWR_Provider::stream( $payload, $on_delta );
 
 		// Whatever was held back as an unfinished tag or entity is sanitized and sent as is.
-		$emit_clean( self::sanitize_stream_chunk( $pending, '', true ) );
+		$emit_clean( self::sanitize_stream_chunk( $pending, '', true, $plain ) );
 
 		$duration = $this->elapsed_ms( $started );
 		$user_id  = get_current_user_id();
@@ -328,17 +343,21 @@ class AIWR_Rest {
 	 * corrupting the streamed HTML. This holds back a trailing unfinished tag or character reference
 	 * in `$pending` and prepends it to the next fragment, so wp_kses_post() only sees whole tokens.
 	 *
+	 * For a plain-text result (the excerpt) tags are stripped instead, and only a split tag is held
+	 * back, since plain text has no character references to complete.
+	 *
 	 * @param string $pending  Carry-over between calls, updated by reference.
 	 * @param string $text     New fragment from the provider.
 	 * @param bool   $is_final True on the last call, to flush whatever is still held back.
+	 * @param bool   $plain    True to emit plain text with tags stripped rather than sanitized HTML.
 	 * @return string Sanitized text that is safe to emit now (may be empty).
 	 */
-	public static function sanitize_stream_chunk( &$pending, $text, $is_final = false ) {
+	public static function sanitize_stream_chunk( &$pending, $text, $is_final = false, $plain = false ) {
 		$text    = $pending . (string) $text;
 		$pending = '';
 
 		if ( ! $is_final ) {
-			$cut = self::unfinished_tail_offset( $text );
+			$cut = self::unfinished_tail_offset( $text, ! $plain );
 
 			if ( null !== $cut ) {
 				$pending = substr( $text, $cut );
@@ -346,20 +365,45 @@ class AIWR_Rest {
 			}
 		}
 
-		return '' === $text ? '' : wp_kses_post( $text );
+		if ( '' === $text ) {
+			return '';
+		}
+
+		return $plain ? self::strip_tags_keep_spacing( $text ) : wp_kses_post( $text );
+	}
+
+	/**
+	 * Strip tags from a plain-text fragment without trimming it.
+	 *
+	 * Unlike wp_strip_all_tags(), this does not trim, which would eat the spaces between words that
+	 * a fragment boundary falls next to.
+	 *
+	 * @param string $text Fragment.
+	 * @return string Fragment without tags.
+	 */
+	private static function strip_tags_keep_spacing( $text ) {
+		$text = (string) preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', $text );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- wp_strip_all_tags() trims, which breaks spacing between fragments.
+		return strip_tags( $text );
 	}
 
 	/**
 	 * Byte offset where an unfinished trailing tag or character reference starts, if any.
 	 *
-	 * @param string $text Text to inspect.
+	 * @param string $text       Text to inspect.
+	 * @param bool   $references Whether an unfinished character reference also counts.
 	 * @return int|null Offset of the unfinished tail, or null when the text ends cleanly.
 	 */
-	private static function unfinished_tail_offset( $text ) {
+	private static function unfinished_tail_offset( $text, $references = true ) {
 		$lt = strrpos( $text, '<' );
 
 		if ( false !== $lt && false === strpos( $text, '>', $lt ) ) {
 			return $lt;
+		}
+
+		if ( ! $references ) {
+			return null;
 		}
 
 		$amp = strrpos( $text, '&' );

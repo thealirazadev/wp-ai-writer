@@ -32,6 +32,9 @@ tagged.
 - Removed an unreachable "coming in a later phase" sidebar branch and its string.
 - Wired label associations (`label_for`) and `aria-describedby` on the settings
   fields, so each control has a programmatically associated label and description.
+- A streamed excerpt is relayed as plain text, like the JSON one. It went through
+  `wp_kses_post`, so a bare `&` reached the post excerpt as a literal `&amp;` and
+  text such as `< 20` was dropped as an unknown tag.
 
 ## [0.1.0] - Initial development version
 
