@@ -340,6 +340,63 @@ class AIWR_Test_Log extends WP_UnitTestCase {
 		AIWR_Migrations::maybe_upgrade();
 	}
 
+	/**
+	 * Every site of a network keeps its own table, settings and counters, so uninstall must reach
+	 * all of them, not only the site the request happens to run on.
+	 *
+	 * @group multisite
+	 */
+	public function test_uninstall_cleans_every_site_of_a_network() {
+		global $wpdb;
+
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Runs only with WP_TESTS_MULTISITE=1.' );
+		}
+
+		$site_id = self::factory()->blog->create();
+
+		switch_to_blog( $site_id );
+		AIWR_Migrations::maybe_upgrade();
+		update_option( 'aiwr_settings', array( 'api_key' => 'other-site-secret' ) );
+		update_option( 'aiwr_usage', array( 'month' => gmdate( 'Y-m' ) ) );
+		AIWR_Limits::check_rate_limit( 9 );
+		$site_table = AIWR_Log::table();
+		restore_current_blog();
+
+		update_option( 'aiwr_settings', array( 'api_key' => 'main-site-secret' ) );
+
+		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+			define( 'WP_UNINSTALL_PLUGIN', 'wp-ai-writer/wp-ai-writer.php' );
+		}
+
+		// As in the single-site test: let the uninstall DROP reach the real main-site table, and let
+		// the migration below recreate it as a real table for later tests.
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+
+		require dirname( __DIR__ ) . '/uninstall.php';
+
+		$this->assertFalse( get_option( 'aiwr_settings' ) );
+		$this->assertFalse( get_blog_option( $site_id, 'aiwr_settings' ) );
+		$this->assertFalse( get_blog_option( $site_id, 'aiwr_usage' ) );
+		$this->assertFalse( get_blog_option( $site_id, AIWR_Migrations::VERSION_OPTION ) );
+
+		switch_to_blog( $site_id );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$counters = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'aiwr_rl_' ) . '%' ) );
+		restore_current_blog();
+		$this->assertSame( 0, $counters );
+
+		$suppress = $wpdb->suppress_errors( true );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$found = $wpdb->query( "SELECT 1 FROM {$site_table} LIMIT 1" );
+		$wpdb->suppress_errors( $suppress );
+		$this->assertFalse( $found, 'The second site keeps its log table.' );
+
+		// Recreate the main-site table so later tests keep a clean schema.
+		AIWR_Migrations::maybe_upgrade();
+	}
+
 	private function count_rows() {
 		global $wpdb;
 		$table = AIWR_Log::table();

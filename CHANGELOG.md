@@ -35,6 +35,9 @@ tagged.
 - A streamed excerpt is relayed as plain text, like the JSON one. It went through
   `wp_kses_post`, so a bare `&` reached the post excerpt as a literal `&amp;` and
   text such as `< 20` was dropped as an unknown tag.
+- Uninstalling on a multisite network now removes the log table, settings,
+  usage counter, rate-limit rows and prune event from every site, not only the
+  site the uninstall ran on.
 
 ## [0.1.0] - Initial development version
 

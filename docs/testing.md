@@ -39,7 +39,8 @@ touched only in manual QA with the dev key.
   exhausted, 200 happy path per action with mocked provider - asserting response shape, log row,
   and usage counter side effects.
 - `alt_text` attachment validation: missing file, wrong mime, oversize -> 422, no budget change.
-- Uninstall routine removes table, options, transients.
+- Uninstall routine removes table, options, transients; with `WP_TESTS_MULTISITE=1` it does so on
+  every site of the network, not only the current one.
 
 ### JS unit tests (Jest via wp-scripts)
 
