@@ -122,6 +122,8 @@ wp-ai-writer/
     utils/
       blocks.js                    Selected-block text extraction, html-to-blocks (rawHandler),
                                    image-blocks-missing-alt scan
+      entities.js                  Character reference decoding for text shown in the sidebar
+      use-abort-controller.js      Per-panel AbortController behind the Stop button
     editor.scss                    Sidebar styles (thin layer over @wordpress/components)
 
   build/                           wp-scripts output (gitignored)

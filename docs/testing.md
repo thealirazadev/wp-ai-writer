@@ -48,6 +48,9 @@ touched only in manual QA with the dev key.
   `error` terminal handling, Content-Type branching, single retry with `stream: false`.
 - `utils/blocks.js`: missing-alt image scan against block fixtures; selected-block text
   extraction; html-to-blocks conversion delegates to `rawHandler`.
+- `components/result-preview.js` and `utils/entities.js`: preview text keeps block boundaries,
+  shows `&amp;` and other character references as characters, and never turns escaped markup
+  into elements.
 
 ### Manual QA
 

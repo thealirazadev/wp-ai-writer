@@ -38,6 +38,9 @@ tagged.
 - Uninstalling on a multisite network now removes the log table, settings,
   usage counter, rate-limit rows and prune event from every site, not only the
   site the uninstall ran on.
+- The preview pane and the rewrite source text show character references as the
+  characters they stand for, so a generated "Salt & pepper" no longer reads
+  "Salt &amp; pepper".
 
 ## [0.1.0] - Initial development version
 

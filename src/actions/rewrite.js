@@ -11,6 +11,7 @@ import { speak } from '@wordpress/a11y';
 import { generate, isAbortError } from '../api/client';
 import useAbortController from '../utils/use-abort-controller';
 import { htmlToBlocks, blockToText, isRewritableBlock } from '../utils/blocks';
+import { decodeEntities } from '../utils/entities';
 import { TONES, siteDefaultTone } from '../tones';
 import ResultPreview from '../components/result-preview';
 
@@ -114,7 +115,9 @@ export default function RewritePanel() {
 				<span className="aiwr-action__source-label">
 					{ __( 'Selected text', 'wp-ai-writer' ) }
 				</span>
-				<p className="aiwr-action__source-text">{ sourceText }</p>
+				<p className="aiwr-action__source-text">
+					{ decodeEntities( sourceText ) }
+				</p>
 			</div>
 
 			<SelectControl
