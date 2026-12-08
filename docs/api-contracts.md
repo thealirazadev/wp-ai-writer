@@ -16,7 +16,8 @@ provider API key appears in no response of any kind.
 
 ## POST /aiwr/v1/generate
 
-One route, five actions. Request body (`application/json`):
+One route, five generation actions plus two confirm actions (below). Request body
+(`application/json`):
 
 ```json
 {
@@ -30,22 +31,37 @@ One route, five actions. Request body (`application/json`):
 
 | Field | Rules |
 | --- | --- |
-| `action` | Required. One of `draft`, `rewrite`, `seo`, `excerpt`, `alt_text`. |
+| `action` | Required. One of `draft`, `rewrite`, `seo`, `excerpt`, `alt_text`, or a confirm action: `apply_alt_text`, `apply_seo_meta`. |
 | `stream` | Optional bool, default `false`. Honored for `draft`, `rewrite`, `excerpt`. Ignored for `seo` and `alt_text` (short structured outputs - always JSON). |
 | `post_id` | Optional int. When present, must be a post the user can edit. Used for logging context and the `edit_post` check. |
 | `input` | Required object; shape depends on `action` (below). |
-| `options` | Optional object; only `rewrite` reads it. |
+| `options` | Optional object; `draft` reads `tone`, `rewrite` reads `tone` and `length`, other actions ignore it. |
 
 Per-action `input` (all length caps enforced server-side; content over the cap for `seo`/`excerpt`
 is truncated server-side, other violations are rejected):
 
 | Action | `input` | `options` | Result payload |
 | --- | --- | --- | --- |
-| `draft` | `{"prompt": string}` 1-2000 chars | - | `{"html": string}` sanitized via `wp_kses_post` |
-| `rewrite` | `{"text": string}` 1-8000 chars | `{"tone": "professional"\|"friendly"\|"casual"\|"confident", "length": "shorter"\|"same"\|"longer"}` | `{"html": string}` |
+| `draft` | `{"prompt": string}` 1-2000 chars | `{"tone": tone}` | `{"html": string}` sanitized via `wp_kses_post` |
+| `rewrite` | `{"text": string}` 1-8000 chars | `{"tone": tone, "length": "shorter"\|"same"\|"longer"}` (`length` defaults to `same`) | `{"html": string}` |
 | `seo` | `{"title": string 0-300, "content": string 1-20000}` | - | `{"seo_title": string <=60, "meta_description": string <=160}` |
 | `excerpt` | `{"content": string 1-20000}` | - | `{"excerpt": string}` |
 | `alt_text` | `{"attachment_id": int > 0}` | - | `{"alt_text": string <=150}` |
+
+`tone` is one of `professional`, `friendly`, `concise`, `persuasive`, `casual`, `confident`
+(`AIWR_Prompts::tones()`). An unknown tone is rejected with `aiwr_invalid_input`; an omitted one
+falls back to the site default tone from Settings.
+
+### Confirm actions
+
+These store a result the editor already previewed. They make no provider call, so they skip the
+configuration, rate-limit and budget checks and write no log row; the route's permission callback
+still applies.
+
+| Action | Request | Result payload | Errors |
+| --- | --- | --- | --- |
+| `apply_alt_text` | `input: {"attachment_id": int > 0, "alt_text": string}`; text truncated to 150 chars | `{"saved": true}`, written to `_wp_attachment_image_alt` | 400 missing id or text, 422 not an attachment, 403 when the user cannot `edit_post` the attachment |
+| `apply_seo_meta` | `post_id` (required) and `input: {"meta_description": string}`; text truncated to 160 chars | `{"saved": bool, "meta_key": string}`; `saved` is `false` when the `aiwr_seo_meta_key` filter returned `''` | 400 missing `post_id` or text |
 
 ### Non-streaming response (200, `application/json`)
 
