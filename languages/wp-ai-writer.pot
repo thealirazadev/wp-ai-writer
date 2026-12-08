@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-07-27T06:16:26+00:00\n"
+"POT-Creation-Date: 2026-12-08T11:23:20+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-ai-writer\n"
@@ -39,12 +39,12 @@ msgid "Ali Raza"
 msgstr ""
 
 #. translators: %d: number of seconds to wait before retrying.
-#: includes/class-aiwr-limits.php:52
+#: includes/class-aiwr-limits.php:53
 #, php-format
 msgid "Too many requests. Please wait %d seconds and try again."
 msgstr ""
 
-#: includes/class-aiwr-limits.php:84
+#: includes/class-aiwr-limits.php:154
 msgid "The monthly usage budget for this site has been reached. Ask an administrator to raise it."
 msgstr ""
 
@@ -113,18 +113,26 @@ msgstr ""
 msgid "Aborted"
 msgstr ""
 
-#: includes/class-aiwr-prompts.php:42
-#: includes/class-aiwr-rest.php:361
+#: includes/class-aiwr-prompts.php:53
+#: includes/class-aiwr-rest.php:488
 msgid "That action is not available."
 msgstr ""
 
-#: includes/class-aiwr-provider.php:166
-#: includes/class-aiwr-provider.php:279
+#: includes/class-aiwr-provider.php:344
+#: includes/class-aiwr-provider.php:563
 msgid "The writing service took too long to respond. Please try again."
 msgstr ""
 
-#: includes/class-aiwr-provider.php:182
+#: includes/class-aiwr-provider.php:387
+msgid "The writing service is busy right now. Please try again in a moment."
+msgstr ""
+
+#: includes/class-aiwr-provider.php:400
 msgid "The writing service returned an error. Please try again."
+msgstr ""
+
+#: includes/class-aiwr-provider.php:544
+msgid "The generation was stopped."
 msgstr ""
 
 #: includes/class-aiwr-rest.php:47
@@ -139,64 +147,64 @@ msgstr ""
 msgid "The writing assistant is not configured yet. Ask an administrator to add the provider key and model."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:376
+#: includes/class-aiwr-rest.php:503
 msgid "Enter a prompt to generate a draft."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:380
+#: includes/class-aiwr-rest.php:507
 msgid "The prompt must be 2000 characters or fewer."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:412
+#: includes/class-aiwr-rest.php:539
 msgid "Choose a valid tone."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:436
+#: includes/class-aiwr-rest.php:563
 msgid "Select a block with text to rewrite."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:440
+#: includes/class-aiwr-rest.php:567
 msgid "The selected text must be 8000 characters or fewer."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:453
+#: includes/class-aiwr-rest.php:580
 msgid "Choose a valid length."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:480
+#: includes/class-aiwr-rest.php:607
 msgid "Add some content to the post before generating SEO text."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:506
+#: includes/class-aiwr-rest.php:633
 msgid "Add some content to the post before generating an excerpt."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:529
+#: includes/class-aiwr-rest.php:656
 msgid "Select an image to describe."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:555
+#: includes/class-aiwr-rest.php:682
 msgid "Select an image to update."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:559
+#: includes/class-aiwr-rest.php:686
 msgid "Generate alt text before applying it."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:569
-#: includes/class-aiwr-rest.php:670
+#: includes/class-aiwr-rest.php:696
+#: includes/class-aiwr-rest.php:797
 msgid "You are not allowed to use that image."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:603
+#: includes/class-aiwr-rest.php:730
 msgid "Save the post before applying SEO text."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:607
+#: includes/class-aiwr-rest.php:734
 msgid "Generate a meta description before applying it."
 msgstr ""
 
-#: includes/class-aiwr-rest.php:716
+#: includes/class-aiwr-rest.php:843
 msgid "That image could not be read. It may be missing, too large, or an unsupported type."
 msgstr ""
 
@@ -379,9 +387,9 @@ msgid "Alt text ready."
 msgstr ""
 
 #: src/actions/alt-text.js:37
-#: src/actions/draft.js:70
-#: src/actions/excerpt.js:62
-#: src/actions/rewrite.js:66
+#: src/actions/draft.js:79
+#: src/actions/excerpt.js:71
+#: src/actions/rewrite.js:76
 #: src/actions/seo.js:68
 msgid "Something went wrong. Please try again."
 msgstr ""
@@ -405,17 +413,17 @@ msgid "Generate alt text for %s"
 msgstr ""
 
 #: src/actions/alt-text.js:107
-#: src/actions/draft.js:135
-#: src/actions/excerpt.js:103
-#: src/actions/rewrite.js:135
+#: src/actions/draft.js:144
+#: src/actions/excerpt.js:112
+#: src/actions/rewrite.js:147
 #: src/actions/seo.js:135
 msgid "Generating"
 msgstr ""
 
 #: src/actions/alt-text.js:108
-#: src/actions/draft.js:136
-#: src/actions/excerpt.js:104
-#: src/actions/rewrite.js:136
+#: src/actions/draft.js:145
+#: src/actions/excerpt.js:113
+#: src/actions/rewrite.js:148
 #: src/actions/seo.js:136
 msgid "Generate"
 msgstr ""
@@ -438,105 +446,117 @@ msgstr ""
 msgid "Some images use an external URL and are not supported yet."
 msgstr ""
 
-#: src/actions/draft.js:63
+#: src/actions/draft.js:67
 msgid "Draft ready."
 msgstr ""
 
-#: src/actions/draft.js:75
+#: src/actions/draft.js:71
+#: src/actions/excerpt.js:63
+#: src/actions/rewrite.js:68
+msgid "Generation stopped."
+msgstr ""
+
+#: src/actions/draft.js:84
 msgid "Draft generation failed."
 msgstr ""
 
-#: src/actions/draft.js:86
+#: src/actions/draft.js:95
 msgid "Draft inserted into the post."
 msgstr ""
 
-#: src/actions/draft.js:96
+#: src/actions/draft.js:105
 msgid "Prompt"
 msgstr ""
 
 #. translators: %d: maximum prompt length.
-#: src/actions/draft.js:101
+#: src/actions/draft.js:110
 #, js-format
 msgid "Prompts must be %d characters or fewer."
 msgstr ""
 
-#: src/actions/draft.js:107
+#: src/actions/draft.js:116
 msgid "Describe what you want written."
 msgstr ""
 
-#: src/actions/draft.js:119
-#: src/actions/rewrite.js:112
+#: src/actions/draft.js:128
+#: src/actions/rewrite.js:124
 msgid "Tone"
 msgstr ""
 
-#: src/actions/draft.js:148
-#: src/actions/excerpt.js:116
-#: src/actions/rewrite.js:148
+#: src/actions/draft.js:150
+#: src/actions/excerpt.js:118
+#: src/actions/rewrite.js:153
+msgid "Stop"
+msgstr ""
+
+#: src/actions/draft.js:162
+#: src/actions/excerpt.js:130
+#: src/actions/rewrite.js:165
 #: src/actions/seo.js:148
 msgid "The writing assistant is not configured yet. Ask an administrator to set it up."
 msgstr ""
 
-#: src/actions/draft.js:161
+#: src/actions/draft.js:175
 msgid "Insert into post"
 msgstr ""
 
-#: src/actions/excerpt.js:55
+#: src/actions/excerpt.js:59
 msgid "Excerpt ready."
 msgstr ""
 
-#: src/actions/excerpt.js:67
+#: src/actions/excerpt.js:76
 msgid "Excerpt generation failed."
 msgstr ""
 
-#: src/actions/excerpt.js:78
+#: src/actions/excerpt.js:87
 msgid "Excerpt applied to the post."
 msgstr ""
 
-#: src/actions/excerpt.js:88
+#: src/actions/excerpt.js:97
 msgid "Summarize the current post into an excerpt."
 msgstr ""
 
-#: src/actions/excerpt.js:129
+#: src/actions/excerpt.js:143
 msgid "Apply to excerpt"
 msgstr ""
 
-#: src/actions/rewrite.js:17
+#: src/actions/rewrite.js:19
 msgid "Shorter"
 msgstr ""
 
-#: src/actions/rewrite.js:18
+#: src/actions/rewrite.js:20
 msgid "Same length"
 msgstr ""
 
-#: src/actions/rewrite.js:19
+#: src/actions/rewrite.js:21
 msgid "Longer"
 msgstr ""
 
-#: src/actions/rewrite.js:59
+#: src/actions/rewrite.js:64
 msgid "Rewrite ready."
 msgstr ""
 
-#: src/actions/rewrite.js:71
+#: src/actions/rewrite.js:81
 msgid "Rewrite failed."
 msgstr ""
 
-#: src/actions/rewrite.js:82
+#: src/actions/rewrite.js:92
 msgid "Block content replaced."
 msgstr ""
 
-#: src/actions/rewrite.js:93
+#: src/actions/rewrite.js:103
 msgid "Select a paragraph, heading, list, or quote block to rewrite."
 msgstr ""
 
-#: src/actions/rewrite.js:106
+#: src/actions/rewrite.js:116
 msgid "Selected text"
 msgstr ""
 
-#: src/actions/rewrite.js:119
+#: src/actions/rewrite.js:131
 msgid "Length"
 msgstr ""
 
-#: src/actions/rewrite.js:161
+#: src/actions/rewrite.js:178
 msgid "Replace block content"
 msgstr ""
 
@@ -600,11 +620,11 @@ msgstr ""
 msgid "Save meta description"
 msgstr ""
 
-#: src/components/result-preview.js:39
+#: src/components/result-preview.js:46
 msgid "Generated preview"
 msgstr ""
 
-#: src/components/result-preview.js:56
+#: src/components/result-preview.js:63
 msgid "Discard"
 msgstr ""
 
