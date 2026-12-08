@@ -241,9 +241,12 @@ WordPress once applied.
   versions pinned at install time; lockfiles committed. The plugin ships no npm runtime
   dependencies, so the whole npm tree is build-time only and none of it reaches a site visitor.
   Advisories against packages buried under the two wp-* toolchains are therefore cleared with
-  `overrides` in `package.json` rather than by moving off the toolchain: both are already on their
-  latest release, and forcing the patched transitive version is the only way to reach it. Each
-  override is dropped once the parent ships the fix itself.
+  `overrides` in `package.json` rather than by moving off the toolchain: forcing the patched
+  transitive version is a smaller change than a multi-major toolchain jump, and for `glob` no
+  release of either parent ships a patched version at all. Each
+  override is dropped once the parent ships the fix itself. `glob` is forced to 14 under the
+  Jest 29 toolchain, which expects 7; `--coverage` works (with `test-exclude` 7), but a
+  `coverageThreshold` keyed by a glob pattern does not.
 - Environment variables: none in production - configuration is entered on the settings page.
   `.env.example` documents local-dev-only values (a dev provider key, a mock endpoint override, a
   model string) used when testing with `wp-env`; see that file.

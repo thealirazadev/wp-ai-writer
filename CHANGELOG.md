@@ -42,6 +42,17 @@ tagged.
   characters they stand for, so a generated "Salt & pepper" no longer reads
   "Salt &amp; pepper".
 
+### Security
+
+- Build tooling only (nothing here ships in the plugin): `package.json` overrides
+  now force `glob` 14.0.8 (was 7.2.3 under Jest 29, markdownlint-cli and
+  npm-packlist, and 10.5.0 under rimraf) and, under `sockjs`, `websocket-driver`
+  0.8.3 (was 0.7.5), clearing their advisories. `babel-plugin-istanbul` gets
+  `test-exclude` 7.0.2, since 6.x cannot load glob 14 and `--coverage` would fail.
+  Known limit while the toolchain stays on Jest 29: a `coverageThreshold` keyed by
+  a glob pattern (such as `"./src/**/*.js"`) throws in Jest's coverage reporter.
+  The project sets no threshold; the plain `--coverage` run works.
+
 ## [0.1.0] - Initial development version
 
 ### Added
