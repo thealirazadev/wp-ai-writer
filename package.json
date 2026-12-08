@@ -19,7 +19,7 @@
   },
   "overrides": {
     "adm-zip": "0.6.1",
-    "isomorphic-git": "1.38.6",
+    "isomorphic-git": "1.38.8",
     "lighthouse": "13.4.1",
     "linkify-it": "5.0.2",
     "markdown-it": "14.3.3",
