@@ -49,7 +49,8 @@ from; set it to 0 to keep the log forever). Usage for the
 current month and the full activity log (**Tools → AI Writer Log**) are visible to administrators.
 
 Copy `.env.example` to `.env` for local development values (dev key, mock endpoint, model string).
-Nothing in `.env` is read in production.
+The plugin never reads `.env`: copy the endpoint into `wp-config.php` and the key and model into the
+settings page.
 
 ## Hooks
 
