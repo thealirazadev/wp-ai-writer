@@ -316,19 +316,22 @@ class AIWR_Prompts {
 	 *
 	 * Any of the fence tags inside the text, written as markup or as HTML entities, is removed
 	 * first. Otherwise a post could close its own block early with "</post_content>" and have
-	 * what follows read as part of the prompt instead of the post.
+	 * what follows read as part of the prompt instead of the post. Removal repeats until nothing
+	 * matches, so a tag split around another one ("</post_con</post_content>tent>") cannot
+	 * reassemble itself once the inner one is gone.
 	 *
 	 * @param string $tag  One of FENCE_TAGS.
 	 * @param string $text Untrusted text.
 	 * @return string The fenced block.
 	 */
 	private static function fence( $tag, $text ) {
-		$names = implode( '|', self::FENCE_TAGS );
-		$text  = (string) preg_replace(
-			'#(?:<|&lt;|&\#0*60;|&\#x0*3c;)\s*/?\s*(?:' . $names . ')\b[^<>]{0,200}?(?:>|&gt;|&\#0*62;|&\#x0*3e;)#i',
-			'',
-			(string) $text
-		);
+		$names   = implode( '|', self::FENCE_TAGS );
+		$pattern = '#(?:<|&lt;|&\#0*60;|&\#x0*3c;)\s*/?\s*(?:' . $names . ')\b[^<>]{0,200}?(?:>|&gt;|&\#0*62;|&\#x0*3e;)#i';
+		$text    = (string) $text;
+
+		do {
+			$text = (string) preg_replace( $pattern, '', $text, -1, $removed );
+		} while ( $removed > 0 );
 
 		return "<{$tag}>\n" . trim( $text ) . "\n</{$tag}>";
 	}
