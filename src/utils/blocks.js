@@ -1,5 +1,5 @@
 /**
- * Block helpers: html-to-blocks conversion, and later selected-block text and missing-alt scanning.
+ * Block helpers: html-to-blocks conversion, selected-block text, and missing-alt scanning.
  */
 import { rawHandler } from '@wordpress/blocks';
 import { __ } from '@wordpress/i18n';

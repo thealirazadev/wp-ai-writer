@@ -248,5 +248,6 @@ WordPress once applied.
   Jest 29 toolchain, which expects 7; `--coverage` works (with `test-exclude` 7), but a
   `coverageThreshold` keyed by a glob pattern does not.
 - Environment variables: none in production - configuration is entered on the settings page.
-  `.env.example` documents local-dev-only values (a dev provider key, a mock endpoint override, a
-  model string) used when testing with `wp-env`; see that file.
+  `.env.example` documents local-dev-only values (a dev provider key, a mock endpoint, a model
+  string) to copy by hand when testing with `wp-env`, plus `AIWR_TEST_PROVIDER_PORT`, the one
+  variable the PHPUnit bootstrap reads; see that file.

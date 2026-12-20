@@ -21,6 +21,13 @@ tagged.
   button is now labelled with its image so screen-reader users can tell the
   repeated controls apart, and the streaming preview is exposed as a labelled
   region.
+- A Stop button on the draft, rewrite and excerpt panels. Stopping (or leaving the
+  panel) cancels the request, and the server stops pulling from the provider so it
+  stops generating.
+- Throttled and transient provider failures are retried with exponential backoff
+  and jitter before the editor sees an error, honoring a short `Retry-After`
+  (filters `aiwr_provider_max_retries` and `aiwr_provider_retry_delay_ms`). A
+  provider that keeps throttling returns `aiwr_provider_busy` with its hint.
 
 ### Fixed
 
@@ -41,9 +48,19 @@ tagged.
 - The preview pane and the rewrite source text show character references as the
   characters they stand for, so a generated "Salt & pepper" no longer reads
   "Salt &amp; pepper".
+- The streaming relay no longer echoes the raw provider stream into the response.
+- A stream that ends early is logged with an estimate of its prompt and output
+  tokens, so it counts against the budget and the cost estimate.
+- Provider and editor event streams are parsed with any line ending (CRLF, LF or
+  a lone CR).
 
 ### Security
 
+- The per-user rate limit takes its slot in one conditional database update, so
+  concurrent requests can no longer slip past it.
+- Editor text is fenced in named blocks in the prompts and the system prompt marks
+  it as data. Fence tags inside the text are removed in any spelling, repeatedly,
+  so a tag split around another one cannot reassemble and close the block early.
 - Build tooling only (nothing here ships in the plugin): `package.json` overrides
   now force `glob` 14.0.8 (was 7.2.3 under Jest 29, markdownlint-cli and
   npm-packlist, and 10.5.0 under rimraf) and, under `sockjs`, `websocket-driver`
