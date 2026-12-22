@@ -345,6 +345,13 @@ class AIWR_Test_Rest_Generate extends WP_UnitTestCase {
 		$this->mock_provider_success();
 		$editor = $this->editor_id();
 
+		// The limit counts per clock minute, so start early enough for all eleven requests to land
+		// in the same minute.
+		$elapsed = time() % AIWR_Limits::RATE_WINDOW_SECONDS;
+		if ( $elapsed > AIWR_Limits::RATE_WINDOW_SECONDS - 5 ) {
+			sleep( AIWR_Limits::RATE_WINDOW_SECONDS - $elapsed );
+		}
+
 		for ( $i = 0; $i < 10; $i++ ) {
 			$this->dispatch_draft( $editor );
 		}
