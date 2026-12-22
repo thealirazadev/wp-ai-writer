@@ -44,9 +44,14 @@ jobs:
         run: composer run lint
 
   phpunit:
-    name: PHPUnit (WordPress + MariaDB)
+    name: PHPUnit (WordPress + MariaDB, PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.1 is the minimum the plugin header and composer.json promise.
+        php: ['8.1', '8.2']
 
     services:
       database:
@@ -72,7 +77,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
-          php-version: '8.2'
+          php-version: ${{ matrix.php }}
           extensions: mysqli, curl, mbstring
           coverage: none
           tools: composer:v2
