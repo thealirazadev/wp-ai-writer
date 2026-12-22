@@ -19,16 +19,27 @@ class AIWR_Migrations {
 	const VERSION_OPTION = 'aiwr_db_version';
 
 	/**
-	 * Run any outstanding migrations. Cheap enough to call on every load (one option read).
+	 * Run any outstanding migrations. Called on every load, so it must cost no query.
+	 *
+	 * The version option is autoloaded, which puts it in memory with the other autoloaded options
+	 * before this runs. Version 0.1.0 stored it with autoload off, so every page view without a
+	 * persistent object cache spent one options query on it; such an install is switched to
+	 * autoload once.
 	 */
 	public static function maybe_upgrade() {
+		$alloptions = wp_load_alloptions();
+
+		if ( ! isset( $alloptions[ self::VERSION_OPTION ] ) && false !== get_option( self::VERSION_OPTION ) ) {
+			wp_set_option_autoload( self::VERSION_OPTION, true );
+		}
+
 		if ( self::DB_VERSION === get_option( self::VERSION_OPTION ) ) {
 			return;
 		}
 
 		self::install();
 
-		update_option( self::VERSION_OPTION, self::DB_VERSION, false );
+		update_option( self::VERSION_OPTION, self::DB_VERSION, true );
 	}
 
 	/**

@@ -31,6 +31,9 @@ tagged.
 
 ### Fixed
 
+- The `aiwr_db_version` option is autoloaded, so the migration check that runs on
+  every page load no longer costs an options query; older installs are switched
+  over once.
 - Streamed drafts and rewrites no longer lose markup when a provider fragment ends
   inside a tag or entity: the relay holds back the unfinished tail before running
   `wp_kses_post`, instead of sanitizing each fragment on its own.

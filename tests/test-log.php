@@ -293,6 +293,44 @@ class AIWR_Test_Log extends WP_UnitTestCase {
 		$this->assertSame( AIWR_Migrations::DB_VERSION, get_option( AIWR_Migrations::VERSION_OPTION ) );
 	}
 
+	/**
+	 * An up-to-date site learns that from the autoloaded options, so a page view spends no query on
+	 * the migration check.
+	 */
+	public function test_up_to_date_migration_check_runs_no_query() {
+		global $wpdb;
+
+		AIWR_Migrations::maybe_upgrade();
+
+		// A new request: only the autoloaded options are in memory.
+		wp_cache_delete( AIWR_Migrations::VERSION_OPTION, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_load_alloptions();
+
+		$before = $wpdb->num_queries;
+		AIWR_Migrations::maybe_upgrade();
+
+		$this->assertSame( $before, $wpdb->num_queries );
+	}
+
+	/**
+	 * A version option stored with autoload off by 0.1.0 is switched to autoload.
+	 */
+	public function test_non_autoloaded_version_option_is_switched_to_autoload() {
+		global $wpdb;
+
+		update_option( AIWR_Migrations::VERSION_OPTION, AIWR_Migrations::DB_VERSION, false );
+		wp_set_option_autoload( AIWR_Migrations::VERSION_OPTION, false );
+
+		AIWR_Migrations::maybe_upgrade();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", AIWR_Migrations::VERSION_OPTION ) );
+
+		$this->assertContains( $autoload, array( 'yes', 'on', 'auto-on' ) );
+		$this->assertSame( AIWR_Migrations::DB_VERSION, get_option( AIWR_Migrations::VERSION_OPTION ) );
+	}
+
 	public function test_uninstall_removes_table_options_and_transients() {
 		global $wpdb;
 
