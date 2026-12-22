@@ -44,13 +44,16 @@ export function isRewritableBlock( block ) {
  *
  * Block content stores `&` as `&amp;` and some quotes as numeric references. Sent as is, the
  * model saw (and copied) the references, so a rewrite could come back with a literal `&amp;`.
- * References are decoded after the tags are gone, so an escaped `&lt;tag&gt;` stays text.
+ * References are decoded after the tags are gone, and `<` and `>` stay escaped, so the server's
+ * text sanitizer does not strip an escaped `&lt;tag&gt;` the author wrote as a tag.
  *
  * @param {*} value Block attribute value.
  * @return {string} Plain text.
  */
 function stripTags( value ) {
 	return decodeEntities( String( value ?? '' ).replace( /<[^>]*>/g, '' ) )
+		.replace( /</g, '&lt;' )
+		.replace( />/g, '&gt;' )
 		.replace( /\s+/g, ' ' )
 		.trim();
 }

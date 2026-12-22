@@ -649,7 +649,8 @@ class AIWR_Rest {
 	 * The editor sends serialized block HTML, where `&` is stored as `&amp;` and quotes often as
 	 * numeric references. Stripping tags alone left those references in the prompt, and models
 	 * copy them, so excerpts and SEO text came back with a literal `&amp;` in them. References
-	 * are decoded after the tags are gone, so an escaped `&lt;tag&gt;` stays text.
+	 * are decoded after the tags are gone, and `<` and `>` stay escaped, so an escaped
+	 * `&lt;tag&gt;` stays text.
 	 *
 	 * @param string $html Post HTML.
 	 * @return string Plain text.
@@ -659,13 +660,18 @@ class AIWR_Rest {
 	}
 
 	/**
-	 * Decode HTML character references into the characters they stand for.
+	 * Decode HTML character references into the characters they stand for, except `<` and `>`.
+	 *
+	 * Those two stay escaped: decoded, an escaped `&lt;b&gt;` in the text would read as a tag
+	 * and be stripped by the text sanitizers, losing words the author wrote.
 	 *
 	 * @param string $text Text.
 	 * @return string Decoded text.
 	 */
 	private static function decode_entities( $text ) {
-		return html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$decoded = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+		return str_replace( array( '<', '>' ), array( '&lt;', '&gt;' ), $decoded );
 	}
 
 	/**

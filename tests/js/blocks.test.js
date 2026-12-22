@@ -56,7 +56,7 @@ describe( 'blockToText', () => {
 			},
 		};
 		expect( blockToText( block ) ).toBe(
-			'AT&T and Ben & Jerry\u2019s <b>'
+			'AT&T and Ben & Jerry\u2019s &lt;b&gt;'
 		);
 	} );
 

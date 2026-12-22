@@ -519,13 +519,14 @@ class AIWR_Test_Rest_Generate extends WP_UnitTestCase {
 		$this->assertStringContainsString( "AT&T and Ben & Jerry\u{2019}s", $text );
 		$this->assertStringNotContainsString( '&amp;', $text );
 		$this->assertStringNotContainsString( '&#8217;', $text );
+		$this->assertStringContainsString( '&lt;tips&gt;', $text );
 
 		$this->dispatch_draft(
 			$this->editor_id(),
 			array(
 				'action' => 'seo',
 				'input'  => array(
-					'title'   => 'Tips &amp; Tricks',
+					'title'   => 'Tips &amp; Tricks for &lt;b&gt; tags',
 					'content' => '<p>Salt &amp; pepper.</p>',
 				),
 			)
@@ -534,7 +535,7 @@ class AIWR_Test_Rest_Generate extends WP_UnitTestCase {
 		$prompt = json_decode( $this->captured_body, true );
 		$text   = wp_json_encode( $prompt['messages'], JSON_UNESCAPED_UNICODE );
 
-		$this->assertStringContainsString( 'Tips & Tricks', $text );
+		$this->assertStringContainsString( 'Tips & Tricks for &lt;b&gt; tags', $text );
 		$this->assertStringContainsString( 'Salt & pepper.', $text );
 		$this->assertStringNotContainsString( '&amp;', $text );
 	}
