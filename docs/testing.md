@@ -110,17 +110,15 @@ npx wp-env logs          # PHP error log
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main` with two jobs:
+`.github/workflows/ci.yml` runs on every push and pull request to `main` with three jobs:
 
 - **PHP 8.2 lint**: `composer validate --no-check-publish`, `composer install`, `php -l` over every
   PHP file outside `vendor/`, `node_modules/`, and `build/`, then `composer run lint` (PHPCS).
+- **PHPUnit (WordPress + MariaDB)**: downloads WordPress 6.8.2 and the matching core test library,
+  points it at a MariaDB service container, and runs `composer run test` once single-site and once
+  with `WP_TESTS_MULTISITE=1`. The streaming tests start their own loopback mock provider.
 - **Node 24 lint, test, build**: `npm ci`, `npm run lint:js`, `npm run test:unit`, and
   `npm run build`.
-
-CI does not run `composer run test`. The PHPUnit suite extends `WP_UnitTestCase` and dispatches REST
-requests, so it needs the WordPress core test library and a MySQL or MariaDB database; run it
-locally with `wp-env`, or point `WP_TESTS_DIR` at a hand-provisioned test library as described in
-`CONTRIBUTING.md`.
 
 ## The rule
 

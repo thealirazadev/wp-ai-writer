@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.2'
           coverage: none
@@ -43,11 +43,63 @@ jobs:
       - name: PHPCS
         run: composer run lint
 
-      # The PHPUnit suite (composer run test) is intentionally not run here. Its
-      # tests extend WP_UnitTestCase and dispatch REST requests, so they need the
-      # WordPress core test suite plus a live MySQL database, which this plugin
-      # provisions through wp-env (docker compose). Run it locally or on a
-      # WP-capable host with `npx wp-env start` followed by `composer run test`.
+  phpunit:
+    name: PHPUnit (WordPress + MariaDB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      database:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: password
+          MARIADB_DATABASE: wordpress_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      WP_VERSION: 6.8.2
+      WP_TESTS_DIR: /tmp/wordpress-tests-lib
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli, curl, mbstring
+          coverage: none
+          tools: composer:v2
+
+      - name: Install composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install WordPress and the core test suite
+        run: |
+          set -euo pipefail
+          curl -sSfL "https://wordpress.org/wordpress-${WP_VERSION}.tar.gz" -o /tmp/wordpress.tar.gz
+          mkdir -p /tmp/wordpress
+          tar --strip-components=1 -xzf /tmp/wordpress.tar.gz -C /tmp/wordpress
+          curl -sSfL "https://github.com/WordPress/wordpress-develop/archive/refs/tags/${WP_VERSION}.tar.gz" -o /tmp/wordpress-develop.tar.gz
+          tar -xzf /tmp/wordpress-develop.tar.gz -C /tmp
+          mkdir -p "$WP_TESTS_DIR"
+          cp -r "/tmp/wordpress-develop-${WP_VERSION}/tests/phpunit/includes" "$WP_TESTS_DIR/includes"
+          cp -r "/tmp/wordpress-develop-${WP_VERSION}/tests/phpunit/data" "$WP_TESTS_DIR/data"
+          cp "/tmp/wordpress-develop-${WP_VERSION}/wp-tests-config-sample.php" "$WP_TESTS_DIR/wp-tests-config.php"
+          sed -i "s#dirname( __FILE__ ) . '/src/'#'/tmp/wordpress/'#; s#__DIR__ . '/src/'#'/tmp/wordpress/'#" "$WP_TESTS_DIR/wp-tests-config.php"
+          sed -i "s/youremptytestdbnamehere/wordpress_test/; s/yourusernamehere/root/; s/yourpasswordhere/password/; s/localhost/127.0.0.1/" "$WP_TESTS_DIR/wp-tests-config.php"
+
+      - name: PHPUnit (single site)
+        run: composer run test
+
+      - name: PHPUnit (multisite)
+        run: WP_TESTS_MULTISITE=1 composer run test
 
   js:
     name: Node 24 lint, test, build

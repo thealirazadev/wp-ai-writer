@@ -83,10 +83,10 @@ This setup has been verified against WordPress 6.8.2 with PHPUnit 9.6. The boots
 (`tests/bootstrap.php`) points the suite at the Composer-installed Yoast polyfills automatically, so
 no extra polyfills configuration is needed.
 
-CI (`.github/workflows/ci.yml`) deliberately does not run `composer run test`: a plain hosted runner
-has no database or WordPress test suite. CI runs the PHP lint job (composer validate, `php -l` over
-every file, PHPCS) and the Node job (ESLint, Jest, build). The PHPUnit suite is a local or
-WP-capable-host step.
+CI (`.github/workflows/ci.yml`) runs the PHP lint job (composer validate, `php -l` over every file,
+PHPCS), a PHPUnit job that provisions WordPress 6.8.2 and its test library against a MariaDB service
+container and runs the suite single-site and with `WP_TESTS_MULTISITE=1`, and the Node job (ESLint,
+Jest, build).
 
 ## Coding standards
 
