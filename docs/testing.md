@@ -39,7 +39,7 @@ touched only in manual QA with the dev key.
   exhausted, 200 happy path per action with mocked provider - asserting response shape, log row,
   and usage counter side effects.
 - `alt_text` attachment validation: missing file, wrong mime, oversize -> 422, no budget change.
-- Uninstall routine removes table, options, transients; with `WP_TESTS_MULTISITE=1` it does so on
+- Uninstall routine removes table, options, transients; with `WP_MULTISITE=1` it does so on
   every site of the network, not only the current one.
 
 ### JS unit tests (Jest via wp-scripts)
@@ -116,7 +116,7 @@ npx wp-env logs          # PHP error log
   PHP file outside `vendor/`, `node_modules/`, and `build/`, then `composer run lint` (PHPCS).
 - **PHPUnit (WordPress + MariaDB)**: downloads WordPress 6.8.2 and the matching core test library,
   points it at a MariaDB service container, and runs `composer run test` once single-site and once
-  with `WP_TESTS_MULTISITE=1`. The streaming tests start their own loopback mock provider.
+  with `WP_MULTISITE=1`. The streaming tests start their own loopback mock provider.
 - **Node 24 lint, test, build**: `npm ci`, `npm run lint:js`, `npm run test:unit`, and
   `npm run build`.
 

@@ -350,7 +350,7 @@ class AIWR_Test_Log extends WP_UnitTestCase {
 		global $wpdb;
 
 		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'Runs only with WP_TESTS_MULTISITE=1.' );
+			$this->markTestSkipped( 'Runs only with WP_MULTISITE=1.' );
 		}
 
 		$site_id = self::factory()->blog->create();

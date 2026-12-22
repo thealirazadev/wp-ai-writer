@@ -99,7 +99,7 @@ jobs:
         run: composer run test
 
       - name: PHPUnit (multisite)
-        run: WP_TESTS_MULTISITE=1 composer run test
+        run: WP_MULTISITE=1 composer run test
 
   js:
     name: Node 24 lint, test, build

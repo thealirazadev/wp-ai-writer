@@ -85,7 +85,7 @@ no extra polyfills configuration is needed.
 
 CI (`.github/workflows/ci.yml`) runs the PHP lint job (composer validate, `php -l` over every file,
 PHPCS), a PHPUnit job that provisions WordPress 6.8.2 and its test library against a MariaDB service
-container and runs the suite single-site and with `WP_TESTS_MULTISITE=1`, and the Node job (ESLint,
+container and runs the suite single-site and with `WP_MULTISITE=1`, and the Node job (ESLint,
 Jest, build).
 
 ## Coding standards
