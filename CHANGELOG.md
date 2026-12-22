@@ -31,6 +31,8 @@ tagged.
 
 ### Fixed
 
+- The activity log screen loads the authors of a page in one query instead of one
+  lookup per row.
 - The `aiwr_db_version` option is autoloaded, so the migration check that runs on
   every page load no longer costs an options query; older installs are switched
   over once.

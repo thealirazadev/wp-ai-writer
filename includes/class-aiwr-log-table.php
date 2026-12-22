@@ -45,6 +45,13 @@ class AIWR_Log_Table extends WP_List_Table {
 		$this->items           = AIWR_Log::get_page( self::PER_PAGE, $offset );
 		$this->_column_headers = array( $this->get_columns(), array(), array() );
 
+		// The User column looks each author up; load them all in one query instead of one each.
+		$user_ids = array_values( array_unique( array_filter( array_map( 'intval', wp_list_pluck( $this->items, 'user_id' ) ) ) ) );
+
+		if ( ! empty( $user_ids ) ) {
+			cache_users( $user_ids );
+		}
+
 		$this->set_pagination_args(
 			array(
 				'total_items' => AIWR_Log::total_count(),

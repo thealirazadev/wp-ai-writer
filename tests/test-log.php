@@ -331,6 +331,48 @@ class AIWR_Test_Log extends WP_UnitTestCase {
 		$this->assertSame( AIWR_Migrations::DB_VERSION, get_option( AIWR_Migrations::VERSION_OPTION ) );
 	}
 
+	/**
+	 * The log screen loads the authors of a page in one go, so rendering the User column costs no
+	 * query per row.
+	 */
+	public function test_log_screen_loads_authors_without_a_query_per_row() {
+		global $wpdb;
+
+		foreach ( self::factory()->user->create_many( 5 ) as $user_id ) {
+			AIWR_Log::record(
+				array(
+					'user_id' => $user_id,
+					'action'  => 'draft',
+					'status'  => 'success',
+				)
+			);
+		}
+
+		wp_cache_flush();
+		set_current_screen( 'tools_page_aiwr-log' );
+		require_once AIWR_PATH . 'includes/class-aiwr-log-table.php';
+
+		$table = new AIWR_Log_Table();
+		$table->prepare_items();
+
+		$user_queries = array();
+		$collect      = static function ( $query ) use ( &$user_queries, $wpdb ) {
+			if ( false !== strpos( $query, $wpdb->users ) || false !== strpos( $query, $wpdb->usermeta ) ) {
+				$user_queries[] = $query;
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $collect );
+		ob_start();
+		$table->display_rows();
+		ob_end_clean();
+		remove_filter( 'query', $collect );
+
+		$this->assertSame( array(), $user_queries );
+	}
+
 	public function test_uninstall_removes_table_options_and_transients() {
 		global $wpdb;
 
