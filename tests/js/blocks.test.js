@@ -47,6 +47,19 @@ describe( 'isRewritableBlock', () => {
 } );
 
 describe( 'blockToText', () => {
+	it( 'decodes character references after stripping tags', () => {
+		const block = {
+			name: 'core/paragraph',
+			attributes: {
+				content:
+					'AT&amp;T <em>and</em> Ben &amp; Jerry&#8217;s &lt;b&gt;',
+			},
+		};
+		expect( blockToText( block ) ).toBe(
+			'AT&T and Ben & Jerry\u2019s <b>'
+		);
+	} );
+
 	it( 'strips tags from paragraph content', () => {
 		const block = {
 			name: 'core/paragraph',

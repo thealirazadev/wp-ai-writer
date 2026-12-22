@@ -4,6 +4,8 @@
 import { rawHandler } from '@wordpress/blocks';
 import { __ } from '@wordpress/i18n';
 
+import { decodeEntities } from './entities';
+
 /**
  * Convert sanitized HTML into an array of blocks using core's raw-paste handler.
  *
@@ -37,9 +39,18 @@ export function isRewritableBlock( block ) {
 	return !! block && REWRITABLE_BLOCKS.includes( block.name );
 }
 
+/**
+ * Reduce block HTML to plain text: tags removed, character references decoded.
+ *
+ * Block content stores `&` as `&amp;` and some quotes as numeric references. Sent as is, the
+ * model saw (and copied) the references, so a rewrite could come back with a literal `&amp;`.
+ * References are decoded after the tags are gone, so an escaped `&lt;tag&gt;` stays text.
+ *
+ * @param {*} value Block attribute value.
+ * @return {string} Plain text.
+ */
 function stripTags( value ) {
-	return String( value ?? '' )
-		.replace( /<[^>]*>/g, '' )
+	return decodeEntities( String( value ?? '' ).replace( /<[^>]*>/g, '' ) )
 		.replace( /\s+/g, ' ' )
 		.trim();
 }

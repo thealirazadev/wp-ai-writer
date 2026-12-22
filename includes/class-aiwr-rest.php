@@ -596,12 +596,12 @@ class AIWR_Rest {
 	 * @return array{input:array,options:array}|WP_Error
 	 */
 	private function validate_seo( array $input ) {
-		$title = isset( $input['title'] ) ? sanitize_text_field( (string) $input['title'] ) : '';
+		$title = isset( $input['title'] ) ? sanitize_text_field( self::decode_entities( (string) $input['title'] ) ) : '';
 		if ( mb_strlen( $title ) > 300 ) {
 			$title = mb_substr( $title, 0, 300 );
 		}
 
-		$content = isset( $input['content'] ) ? trim( wp_strip_all_tags( (string) $input['content'] ) ) : '';
+		$content = isset( $input['content'] ) ? self::html_to_text( (string) $input['content'] ) : '';
 
 		if ( mb_strlen( $content ) < 1 ) {
 			return $this->invalid( __( 'Add some content to the post before generating SEO text.', 'wp-ai-writer' ) );
@@ -627,7 +627,7 @@ class AIWR_Rest {
 	 * @return array{input:array,options:array}|WP_Error
 	 */
 	private function validate_excerpt( array $input ) {
-		$content = isset( $input['content'] ) ? trim( wp_strip_all_tags( (string) $input['content'] ) ) : '';
+		$content = isset( $input['content'] ) ? self::html_to_text( (string) $input['content'] ) : '';
 
 		if ( mb_strlen( $content ) < 1 ) {
 			return $this->invalid( __( 'Add some content to the post before generating an excerpt.', 'wp-ai-writer' ) );
@@ -641,6 +641,31 @@ class AIWR_Rest {
 			'input'   => array( 'content' => $content ),
 			'options' => array(),
 		);
+	}
+
+	/**
+	 * Reduce post HTML to the plain text a prompt should carry.
+	 *
+	 * The editor sends serialized block HTML, where `&` is stored as `&amp;` and quotes often as
+	 * numeric references. Stripping tags alone left those references in the prompt, and models
+	 * copy them, so excerpts and SEO text came back with a literal `&amp;` in them. References
+	 * are decoded after the tags are gone, so an escaped `&lt;tag&gt;` stays text.
+	 *
+	 * @param string $html Post HTML.
+	 * @return string Plain text.
+	 */
+	private static function html_to_text( $html ) {
+		return trim( self::decode_entities( wp_strip_all_tags( $html ) ) );
+	}
+
+	/**
+	 * Decode HTML character references into the characters they stand for.
+	 *
+	 * @param string $text Text.
+	 * @return string Decoded text.
+	 */
+	private static function decode_entities( $text ) {
+		return html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	/**

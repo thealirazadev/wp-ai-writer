@@ -31,6 +31,9 @@ tagged.
 
 ### Fixed
 
+- Post text sent to the provider for rewrite, excerpt and SEO has its character
+  references decoded after the tags are stripped, so the model no longer sees, and
+  copies, a literal `&amp;` or `&#8217;` into its output.
 - The activity log screen loads the authors of a page in one query instead of one
   lookup per row.
 - The `aiwr_db_version` option is autoloaded, so the migration check that runs on

@@ -498,6 +498,47 @@ class AIWR_Test_Rest_Generate extends WP_UnitTestCase {
 		$this->assertSame( 'A tidy summary.', $response->get_data()['result']['excerpt'] );
 	}
 
+	/**
+	 * Post content reaches the prompt as text, with character references decoded, so the model
+	 * is not shown (and does not copy) a literal "&amp;".
+	 */
+	public function test_excerpt_and_seo_prompts_carry_decoded_text() {
+		$this->mock_provider_capture();
+
+		$this->dispatch_draft(
+			$this->editor_id(),
+			array(
+				'action' => 'excerpt',
+				'input'  => array( 'content' => '<p>AT&amp;T and Ben &amp; Jerry&#8217;s &lt;tips&gt;</p>' ),
+			)
+		);
+
+		$prompt = json_decode( $this->captured_body, true );
+		$text   = wp_json_encode( $prompt['messages'], JSON_UNESCAPED_UNICODE );
+
+		$this->assertStringContainsString( "AT&T and Ben & Jerry\u{2019}s", $text );
+		$this->assertStringNotContainsString( '&amp;', $text );
+		$this->assertStringNotContainsString( '&#8217;', $text );
+
+		$this->dispatch_draft(
+			$this->editor_id(),
+			array(
+				'action' => 'seo',
+				'input'  => array(
+					'title'   => 'Tips &amp; Tricks',
+					'content' => '<p>Salt &amp; pepper.</p>',
+				),
+			)
+		);
+
+		$prompt = json_decode( $this->captured_body, true );
+		$text   = wp_json_encode( $prompt['messages'], JSON_UNESCAPED_UNICODE );
+
+		$this->assertStringContainsString( 'Tips & Tricks', $text );
+		$this->assertStringContainsString( 'Salt & pepper.', $text );
+		$this->assertStringNotContainsString( '&amp;', $text );
+	}
+
 	public function test_alt_text_rejects_missing_id() {
 		$response = $this->dispatch_draft(
 			$this->editor_id(),
