@@ -114,4 +114,24 @@ class AIWR_Test_Settings extends WP_UnitTestCase {
 		$this->assertSame( 'friendly', $out['default_tone'] );
 		$this->assertNotEmpty( get_settings_errors( AIWR_Settings::OPTION ) );
 	}
+	/**
+	 * A key is stored exactly as typed, apart from whitespace and control characters, so a key
+	 * holding a sequence such as %41 still authenticates.
+	 */
+	public function test_sanitize_keeps_every_character_a_key_can_hold() {
+		update_option( AIWR_Settings::OPTION, AIWR_Settings::defaults() );
+
+		$out = ( new AIWR_Settings() )->sanitize(
+			array(
+				'api_key'               => "  sk-ab%41cd<x>_y.z+/=\r\n ",
+				'model'                 => 'a-model',
+				'default_tone'          => 'friendly',
+				'monthly_budget_tokens' => 1000,
+				'log_retention_days'    => 30,
+			)
+		);
+
+		$this->assertSame( 'sk-ab%41cd<x>_y.z+/=', $out['api_key'] );
+		$this->assertSame( 'sk-12', AIWR_Settings::clean_key( "sk-1\n2\t" ) );
+	}
 }

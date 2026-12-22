@@ -55,6 +55,22 @@ class AIWR_Settings {
 	}
 
 	/**
+	 * Clean a submitted provider key without changing any character a key can contain.
+	 *
+	 * The prose sanitizer, sanitize_text_field(), deletes anything that looks like a
+	 * percent-encoded byte (`%41`), tags, and runs of whitespace, so a key containing such a
+	 * sequence was saved altered and every request then failed authentication. A key never
+	 * contains whitespace or control characters, so only those (and invalid UTF-8) are removed;
+	 * removing line breaks also keeps the value safe to send in an HTTP header.
+	 *
+	 * @param string $key Submitted key, unslashed and trimmed.
+	 * @return string Key to store.
+	 */
+	public static function clean_key( $key ) {
+		return (string) preg_replace( '/[\x00-\x20\x7F]+/', '', wp_check_invalid_utf8( (string) $key, true ) );
+	}
+
+	/**
 	 * Register admin hooks.
 	 */
 	public function register() {
@@ -283,7 +299,7 @@ class AIWR_Settings {
 		} elseif ( self::mask_key( $stored['api_key'] ) === $incoming ) {
 			$out['api_key'] = $stored['api_key'];
 		} else {
-			$out['api_key'] = sanitize_text_field( $incoming );
+			$out['api_key'] = self::clean_key( $incoming );
 		}
 
 		$out['model'] = isset( $raw['model'] ) ? sanitize_text_field( wp_unslash( $raw['model'] ) ) : $stored['model'];

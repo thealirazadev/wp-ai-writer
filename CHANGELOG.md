@@ -31,6 +31,10 @@ tagged.
 
 ### Fixed
 
+- The provider key is stored as typed, minus whitespace and control characters.
+  It went through `sanitize_text_field()`, which deletes sequences such as `%41`
+  and anything tag-shaped, so such a key was saved altered and every request
+  failed authentication.
 - Post text sent to the provider for rewrite, excerpt and SEO has its character
   references decoded after the tags are stripped, so the model no longer sees, and
   copies, a literal `&amp;` or `&#8217;` into its output.
